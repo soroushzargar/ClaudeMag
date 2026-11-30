@@ -1,0 +1,272 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-11-30}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  multimodal LLMs \textbullet{}
+  vision encoding \textbullet{}
+  architecture design \textbullet{}
+  efficiency}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Unbundling Multimodal Vision Encoding}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Controlled Ablations at NYU and Meta FAIR Show Pretrained Encoders Are
+  Unnecessary---and That In-Fusion Cuts Latency by 13\%}\par\vspace{6pt}
+
+{\small\textbf{By} Ellis Brown, Chris Hoang, Shengyi Qian, Shang-Wen Li,
+  Mike Lewis, Marjan Ghazvininejad, Luke Zettlemoyer, Lucas Beyer,
+  Mengye Ren, Jakob Verbeek, Saining Xie, Hu Xu}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.17334 \textbullet{}
+  cs.CV, cs.LG \textbullet{} NYU / Meta FAIR \textbullet{} November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Multimodal language models do not need a pretrained vision encoder.
+A model trained from scratch with dedicated vision capacity matches the
+accuracy of one that starts from a frozen CLIP encoder, as long as that
+capacity is trained jointly with the language backbone.
+Moreover, placing the vision-specific layers \emph{inside} the backbone
+rather than before it cuts time-to-first-token by 13\% at 1.7\,B parameters
+(182\,ms vs.\ 210\,ms on a single H200 GPU) with no loss on MMMU,
+MMLU, or MathVista benchmarks.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] MLLM design conflates three independent choices---a
+    pretrained prior, dedicated vision capacity, and fusion position---making
+    it unclear which one actually drives multimodal performance.
+  \item[Why it matters:] If pretrained encoders are not required, the
+    dependence on costly CLIP-style pretraining pipelines can be removed,
+    and in-fusion designs simplify deployment.
+  \item[Method:] Three-way unbundling with controlled ablations at matched
+    compute; every configuration trained from scratch; evaluated on MMMU,
+    MMLU, and MathVista.
+  \item[Result:] Pretrained encoder $\approx$ scratch encoder; dedicated
+    capacity is essential; in-fusion is 13\% faster with equal accuracy.
+  \item[Evidence:] Systematic ablations at 1.7\,B parameters on three
+    multimodal benchmarks; latency measured on H200 GPU.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The dominant recipe for building multimodal large language models attaches
+a frozen pretrained vision encoder---typically a CLIP ViT trained on
+billions of image--text pairs---to a language backbone via a lightweight
+projection.
+The encoder is treated as a fixed feature extractor; the language model
+learns to interpret its outputs.
+
+This design has an implicit claim: that the semantic structure learned by
+large-scale vision-language pretraining is a prerequisite for strong
+multimodal reasoning.
+The authors of this paper dispute that claim.
+By decomposing the vision encoder into three independently adjustable
+degrees of freedom, and training each configuration at matched compute,
+they show that the pretrained prior can be discarded without accuracy
+loss---and that rethinking where vision capacity sits inside the model
+yields a free efficiency gain.
+
+The work has a practical upshot: it removes a supply-chain dependency.
+Current MLLMs require access to a pretrained CLIP-family checkpoint,
+and those checkpoints are trained on proprietary data under proprietary
+pipelines.
+If dedicated jointly-trained capacity is sufficient, any team can build
+a competitive MLLM without that upstream requirement.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Architecture comparisons in prior MLLM work are confounded.}
+Studies that compare a pretrained-encoder model to a from-scratch model
+typically differ in parameter count, training data, or optimization
+schedules---making it impossible to attribute differences in accuracy to
+the encoder alone.
+
+\textbf{Fusion position is rarely varied independently.}
+Most MLLM papers use pre-fusion: vision features enter the backbone
+at the first layer.
+Only a handful of architectures place vision capacity inside the backbone
+(e.g., Flamingo's cross-attention layers), but those differ in so many
+other ways that the effect of fusion position per se is not isolable.
+
+\textbf{Efficiency is not systematically studied.}
+Time-to-first-token is determined by when the backbone can start generating
+tokens; a pre-fusion encoder must run to completion before generation begins.
+This latency implication of fusion position has not been measured in a
+controlled setting.
+
+\section{Core Mechanism}
+
+The paper proposes a three-axis decomposition of the vision encoder:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Pretrained prior:} Is the vision branch initialized from
+    a pretrained encoder (e.g., CLIP ViT-L) or from scratch?
+  \item \textbf{Dedicated capacity:} Are there vision-only parameters beyond
+    a simple linear projection? These may be transformer layers, adapter
+    modules, or gated cross-attention blocks.
+  \item \textbf{Fusion position:} Does dedicated capacity appear \emph{before}
+    the language backbone (pre-fusion) or \emph{inside} its early layers
+    (in-fusion)?
+\end{enumerate}
+
+Each axis is varied independently, holding total parameter count and
+training FLOP budget constant.
+In-fusion is implemented by injecting vision-specific layers at a fixed
+early layer $k$ of the language backbone, receiving a projected version
+of the raw patch embeddings.
+
+\section{Technical Formulation}
+
+Let $\mathbf{x}_{\mathrm{img}}$ be the raw image and
+$\mathbf{x}_{\mathrm{text}}$ the text tokens.
+The standard MLLM computes:
+\[
+\mathbf{v} = f_V(\mathbf{x}_{\mathrm{img}}),
+\quad
+\mathbf{y} = f_L\!\left([\mathbf{v};\,\mathbf{x}_{\mathrm{text}}]\right),
+\]
+where $f_V$ is a frozen CLIP encoder and $f_L$ is the language backbone.
+
+Under the unbundled formulation, let $f_D$ denote the dedicated vision
+capacity and $k$ the fusion position.
+In the \emph{pre-fusion} variant:
+\[
+\mathbf{v} = f_D\!\left(f_V(\mathbf{x}_{\mathrm{img}})\right),
+\quad
+\mathbf{y} = f_L\!\left([\mathbf{v};\,\mathbf{x}_{\mathrm{text}}]\right).
+\]
+In the \emph{in-fusion} variant, $f_D$ is applied at layer $k$ of the
+backbone:
+\[
+\mathbf{h}_k = f_D^{(k)}\!\left(
+  \left[\mathbf{h}_{k-1};\;\mathrm{proj}(\mathbf{x}_{\mathrm{img}})\right]
+\right),
+\]
+where $\mathbf{h}_{k-1}$ is the hidden state entering layer $k$ and
+$\mathrm{proj}(\mathbf{x}_{\mathrm{img}})$ is a low-cost linear projection
+of patch embeddings.
+Text generation begins after layer $k$ processes the first text token---but
+the backbone can begin running text layers $1, \ldots, k-1$ before the
+vision branch finishes, overlapping vision and text computation.
+
+\section{Learning or Inference Procedure}
+
+All configurations are trained from scratch on the same image--text dataset
+under the same optimizer settings and total FLOP budget.
+The pretrained-encoder configurations use the CLIP ViT-L/14 checkpoint for
+initialization only; that checkpoint is then fine-tuned jointly.
+No configuration uses a frozen encoder at training time.
+
+At inference, the in-fusion model begins generating tokens immediately after
+the in-fusion layers at position $k$ process the input, rather than waiting
+for a full forward pass through a pre-fusion encoder.
+This pipelining is the source of the latency reduction.
+
+\section{What the Guarantee Says}
+
+No formal guarantee is claimed.
+The paper's contribution is empirical and architectural: it establishes
+that the three axes are \emph{separable} in terms of their accuracy
+contribution, identifies dedicated jointly-trained capacity as the
+critical one, and measures the latency benefit of in-fusion.
+The controlled training protocol rules out the most common confounds in
+prior architecture comparisons.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Pretrained prior is not required.} A scratch encoder with
+    dedicated capacity matches a pretrained-encoder model across MMMU,
+    MMLU, and MathVista at matched compute.
+  \item \textbf{Dedicated capacity is essential.} Removing vision-only
+    layers (reducing to a linear projection) consistently degrades
+    performance, regardless of initialization or fusion position.
+  \item \textbf{In-fusion matches pre-fusion in accuracy.} Placing dedicated
+    capacity inside early backbone layers yields the same benchmark scores
+    as placing it before the backbone.
+  \item \textbf{In-fusion is 13\% faster.} At 1.7\,B parameters, time-to-first-token
+    drops from 210\,ms (pre-fusion, scratch encoder) to 182\,ms (in-fusion),
+    measured on a single H200 GPU.
+  \item \textbf{Fusion at early layers is key.} In-fusion at a later backbone
+    layer $k$ recovers less latency and shows slightly lower benchmark scores,
+    suggesting that early cross-modal interaction is beneficial.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Pretrained initialization as warm-start:}
+When given a shorter training budget (half FLOP), the pretrained-encoder
+configuration does outperform the scratch configuration, suggesting that
+the pretrained prior helps when compute is limited.
+Under full compute, the gap closes.
+
+\textbf{Dedicated capacity volume:}
+Increasing the number of vision-only layers beyond a small count yields
+diminishing returns.
+One or two in-fusion transformer layers suffice; additional capacity offers
+no measurable gain on the benchmarks used.
+
+\textbf{Fusion position sweep:}
+In-fusion at layer $k = 2$ (of a 24-layer backbone) gives the best latency
+and maintains accuracy.
+Fusion at $k = 8$ reduces the latency advantage while accuracy remains
+flat, consistent with the hypothesis that early cross-modal interaction
+captures the relevant visual features before the language-dominant higher
+layers process them.
+
+\textbf{Implications for scaling:}
+The 1.7\,B parameter scale used in this paper does not confirm whether the
+findings hold at larger scales.
+The authors note this explicitly and call for follow-up at 7\,B and 70\,B.
+
+\section*{Reference}
+
+Ellis Brown, Chris Hoang, Shengyi Qian, Shang-Wen Li, Mike Lewis,
+Marjan Ghazvininejad, Luke Zettlemoyer, Lucas Beyer, Mengye Ren,
+Jakob Verbeek, Saining Xie, Hu Xu.
+\textbf{Unbundling Multimodal Vision Encoding.}
+arXiv:2611.17334. cs.CV, cs.LG. 2026.\\
+\url{https://arxiv.org/abs/2611.17334}
+
+\end{document}

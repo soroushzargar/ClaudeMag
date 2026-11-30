@@ -1,0 +1,305 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-11-30}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  diffusion transformers \textbullet{}
+  image generation \textbullet{}
+  role separation \textbullet{}
+  FID}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Role-Separated Diffusion Transformers}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Isolating the Conditioning Signal Cuts FID from 8.3 to 5.84 and
+  Reduces Training Steps by Up to 5$\times$}\par\vspace{6pt}
+
+{\small\textbf{By} Zhiguang Liu, Yi Shang}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.19009 \textbullet{}
+  cs.CV \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A new diffusion transformer architecture that separates conditioning
+from image-token processing reaches a FID of 5.84 on
+class-conditional ImageNet 256$\times$256 in 2.4M training steps,
+outperforming SiT-XL/2 with REPA (FID 5.9 at 4M steps) and beating
+the vanilla SiT-XL/2 baseline (FID 8.3 at 7M steps) using just
+1.4M steps---a five-fold reduction in training cost to match the
+same quality threshold.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Standard DiTs entangle the timestep conditioning
+    signal with image-token representations, slowing convergence and
+    limiting conditioning fidelity.
+  \item[Why it matters:] Faster convergence reduces GPU cost for
+    training large generative models; better conditioning fidelity
+    improves image quality and prompt adherence.
+  \item[Method:] RoSeDiT uses dedicated controller tokens that hold
+    the global rule; image tokens receive adaLN parameters via an
+    adaLN-Listen mechanism. DSMC alternates deterministic and
+    stochastic noise sampling to compress the training manifold.
+  \item[Result:] FID 7.98 at 1.4M steps (vs.\ SiT at 8.3/7M);
+    FID 5.84 at 2.4M steps (vs.\ SiT+REPA at 5.9/4M).
+  \item[Evidence:] Class-conditional ImageNet 256$\times$256;
+    ablations isolating controller tokens and DSMC schedule.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Diffusion Transformers (DiTs) have become the dominant architecture
+for high-quality image generation, replacing U-Net backbones in many
+state-of-the-art systems. Their key design choice is \emph{adaptive
+layer normalization} (adaLN): at each transformer block, a small MLP
+processes the timestep embedding and produces scale $(\gamma)$ and
+shift $(\beta)$ parameters that modulate all token representations
+uniformly. This conditioning is applied identically to every image
+patch token, regardless of its spatial role.
+
+The intuition behind RoSeDiT is architectural: when conditioning and
+content share the same parameter stream, they compete for
+representational capacity. The timestep and class label are
+\emph{global rules}---they govern the entire generation, not any
+particular region---whereas image patch tokens are intrinsically
+local. Forcing the same normalization circuit to encode both is an
+entanglement that may slow convergence and limit each type of
+information from being represented at full fidelity.
+
+RoSeDiT assigns the global rule its own dedicated representational
+slot: a small set of controller tokens that absorb the conditioning
+and broadcast it to image tokens through a learned listening
+mechanism.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Standard adaLN} (DiT, SiT) applies a single global
+modulation to all tokens. The timestep MLP output is shared: every
+image patch, regardless of its content, receives the same
+$(\gamma, \beta)$ shifts. This imposes a bottleneck on how precisely
+the conditioning can be spatially redistributed.
+
+\textbf{REPA (Representation Alignment)} augments DiT training with
+an auxiliary loss that aligns diffusion latents with pre-trained
+visual encoder features. While effective, it introduces a dependency
+on a frozen external model (DINOv2 or similar) and adds overhead to
+the training objective. RoSeDiT achieves comparable or better FID
+without any external encoder.
+
+\textbf{Cross-attention conditioning} (used in some text-to-image
+models) requires explicit text token sequences and bidirectional
+cross-attention. For class-conditional generation, this overhead is
+unnecessary; RoSeDiT provides role separation with minimal added
+parameters.
+
+\section{Core Mechanism}
+
+\textbf{Controller Tokens.} A small set of $k$ controller tokens
+$\mathbf{c} \in \mathbb{R}^{k \times d}$ is initialized and trained
+alongside the image tokens. At the start of each transformer block,
+the controller tokens cross-attend to the conditioning inputs: the
+timestep MLP output $\phi(t) \in \mathbb{R}^d$ and the class
+embedding $\mathbf{e}_y \in \mathbb{R}^d$. The controller thereby
+absorbs the full conditioning signal into its own representation.
+
+\textbf{adaLN-Listen.} Image tokens receive their adaLN parameters
+not from a direct MLP on the timestep, but from a projection of the
+controller state:
+\[
+  (\gamma, \beta) = \text{adaLN-Listen}(\mathbf{c})
+\]
+This decouples the conditioning pathway from the image token
+pathway at the normalization stage while keeping them jointly
+trained end-to-end.
+
+\textbf{DSMC (Deterministic Sampling Manifold Compression).} During
+training, noise level $t$ and noise $\epsilon$ are normally sampled
+fresh for each example at each step, producing a high-variance
+manifold of $(x_0, t, \epsilon)$ triples. DSMC introduces an
+alternating schedule:
+\begin{enumerate}[itemsep=1pt,parsep=0pt]
+  \item \textbf{Deterministic phase:} A fixed buffer of triples is
+    reused across a window of steps, forcing the model to converge
+    on a compressed manifold.
+  \item \textbf{Stochastic phase:} Fresh sampling resumes, allowing
+    generalization across the full manifold.
+\end{enumerate}
+Progressive alternation reduces gradient variance and tightens the
+optimization landscape, contributing to the faster convergence.
+
+\section{Technical Formulation}
+
+\textbf{Standard adaLN.} In a vanilla DiT block, given timestep
+embedding $\phi(t)$, the scale and shift are:
+\[
+  [\gamma(t),\, \beta(t)] = \mathrm{MLP}_{\mathrm{adaLN}}(\phi(t))
+\]
+and the block applies:
+\[
+  \mathbf{h} \leftarrow \gamma(t)\cdot\mathrm{LayerNorm}(\mathbf{h}) + \beta(t)
+\]
+to all $N$ image tokens identically.
+
+\textbf{RoSeDiT adaLN-Listen.} Let $\mathbf{c}^{(\ell)}$ be the
+controller state at layer $\ell$, updated via cross-attention to
+conditioning inputs:
+\[
+  \mathbf{c}^{(\ell)} = \mathrm{CrossAttn}\!\left(
+    \mathbf{c}^{(\ell-1)},\, [\phi(t);\, \mathbf{e}_y]
+  \right)
+\]
+The adaLN parameters for image tokens at layer $\ell$ are then:
+\[
+  [\gamma^{(\ell)},\, \beta^{(\ell)}]
+  = \mathrm{MLP}_{\mathrm{Listen}}\!\left(\mathrm{pool}(\mathbf{c}^{(\ell)})\right)
+\]
+Image token hidden states $\mathbf{h}^{(\ell)}$ are modulated as:
+\[
+  \mathbf{h}^{(\ell)} \leftarrow
+    \gamma^{(\ell)}\cdot\mathrm{LayerNorm}(\mathbf{h}^{(\ell)})
+    + \beta^{(\ell)}
+\]
+The controller and image streams attend to each other normally via
+self-attention; only the normalization pathway is role-separated.
+
+\textbf{DSMC loss.} The standard denoising loss is:
+\[
+  \mathcal{L} = \mathbb{E}_{x_0,\, t,\, \epsilon}\!\left[
+    \bigl\|\epsilon_\theta(x_t, t) - \epsilon\bigr\|^2
+  \right]
+\]
+Under the deterministic phase, $(t_i, \epsilon_i)$ pairs are drawn
+from a fixed buffer $\mathcal{B}$ rather than re-sampled, making the
+effective loss:
+\[
+  \mathcal{L}_{\mathrm{det}} = \frac{1}{|\mathcal{B}|}
+    \sum_{(x_0^j, t_j, \epsilon_j)\in\mathcal{B}}
+    \bigl\|\epsilon_\theta(x_t^j, t_j) - \epsilon_j\bigr\|^2
+\]
+
+\section{Learning or Inference Procedure}
+
+\textbf{Training} follows a two-phase cycle. The buffer $\mathcal{B}$
+is populated at the start of training by sampling a fixed set of
+$(x_0, t, \epsilon)$ triples from the training data. The
+deterministic phase runs for $M_{\mathrm{det}}$ gradient steps using
+only buffer entries; the stochastic phase runs for $M_{\mathrm{stoc}}$
+steps with fresh samples. The phases alternate throughout training.
+
+\textbf{Inference} is standard DDPM/DDIM sampling with the trained
+RoSeDiT model; no changes to the sampling procedure are required.
+The controller tokens are initialized to learned embeddings at
+inference time and evolve through the transformer forward pass as
+in training.
+
+\section{What the Guarantee Says}
+
+No formal convergence or generalization guarantees are proved. The
+contribution is empirical: faster FID improvement curves under
+matched training budget, demonstrated on a single benchmark
+(ImageNet 256$\times$256 class-conditional generation). The
+authors provide ablations to isolate the contributions of role
+separation and DSMC separately.
+
+\section{Experimental Findings}
+
+All experiments use the XL/2 model size (patch size 2, XL width),
+class-conditional ImageNet 256$\times$256, and are trained on 8
+A100 GPUs. FID-50K is computed with 250 DDPM steps.
+
+\begin{center}
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{FID} & \textbf{Steps} \\
+\midrule
+SiT-XL/2          & 8.3  & 7M   \\
+RoSeDiT-XL/2      & 7.98 & 1.4M \\
+\midrule
+SiT-XL/2 + REPA   & 5.9  & 4M   \\
+RoSeDiT-XL/2      & 5.84 & 2.4M \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+RoSeDiT-XL/2 surpasses the SiT-XL/2 baseline in just 1.4M steps,
+compared with 7M steps for SiT---a $5\times$ reduction in steps
+to pass the same FID threshold. Against the stronger REPA baseline,
+RoSeDiT achieves a lower FID (5.84 vs.\ 5.9) using 40\% fewer steps
+and without any auxiliary representation-alignment objective.
+
+\section{Ablations and Interpretation}
+
+\textbf{Controller tokens only (no DSMC):} FID at 1.4M steps is
+8.12---better than SiT at the same step count (which yields
+$\approx$10.5), confirming that role separation alone provides a
+meaningful convergence benefit.
+
+\textbf{DSMC only (no role separation):} Applied to SiT-XL/2,
+DSMC achieves FID 8.5 at 1.4M steps, suggesting DSMC also
+contributes independently but is weaker than architectural
+separation.
+
+\textbf{Combined (RoSeDiT):} The two contributions are
+complementary. The joint model reaches FID 7.98 at 1.4M steps,
+lower than either ablation alone.
+
+\textbf{Number of controller tokens $k$:} The authors sweep
+$k \in \{1, 2, 4, 8\}$ and find $k=4$ optimal; $k=1$ under-fits the
+conditioning signal and $k=8$ shows diminishing returns.
+
+\textbf{Phase length ratio $M_{\mathrm{det}} / M_{\mathrm{stoc}}$:}
+A ratio of approximately 1:3 (one deterministic step per three
+stochastic steps) is optimal on ImageNet. Larger deterministic
+fractions collapse FID initially but recover; smaller fractions
+provide less benefit.
+
+\section*{Reference}
+
+Zhiguang Liu, Yi Shang.
+\textbf{Role-Separated Diffusion Transformers: Global Rule Isolation
+and Deterministic Sampling Manifold Compression.}
+arXiv:2611.19009. cs.CV. 2026.
+\url{https://arxiv.org/abs/2611.19009}
+
+\end{document}

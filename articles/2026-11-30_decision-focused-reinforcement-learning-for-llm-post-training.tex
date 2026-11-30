@@ -1,0 +1,301 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-11-30}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  reinforcement learning \textbullet{}
+  LLM post-training \textbullet{}
+  decision regret \textbullet{}
+  predict-then-optimize}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Decision-Focused Reinforcement Learning\\
+  for LLM Post-Training}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  DFRL Replaces Prediction-Accuracy Rewards with Decision Regret,
+  Cutting Inventory-Planning Cost by 31.4\% over SFT}\par\vspace{6pt}
+
+{\small\textbf{By} Haotian Zhai, Leqi Liu}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.25597 \textbullet{}
+  cs.LG \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A new post-training method for large language models directly optimises
+downstream decision quality rather than prediction accuracy, reducing
+decision regret by 31.4\% over a supervised fine-tuned baseline and
+outperforming the best conventional forecasting pipeline by 12.4\% on
+real-world inventory planning with H\&M transaction data.
+The approach, DFRL, uses negative decision regret as the RL reward
+signal and requires only black-box access to the downstream
+optimiser---no convexity or differentiability assumed.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] LLMs fine-tuned to maximise prediction accuracy may
+    still produce predictions that lead to costly downstream decisions,
+    because accuracy and decision quality are misaligned objectives.
+  \item[Why it matters:] LLMs are increasingly embedded in
+    decision-making pipelines; closing the gap between prediction
+    training and decision performance could reduce real-world costs
+    significantly.
+  \item[Method:] DFRL post-trains an LLM with policy gradient,
+    using negative decision regret (oracle cost minus actual cost)
+    as the reward; two techniques---heuristic warm-starting and
+    reward correction---reduce the cost of exact reward evaluation.
+  \item[Result:] 31.4\% regret reduction vs.\ SFT baseline;
+    12.4\% reduction vs.\ best conventional forecasting on H\&M data.
+  \item[Evidence:] Three synthetic optimisation tasks (newsvendor,
+    shortest-path, portfolio) plus an H\&M retail inventory
+    planning benchmark.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The predict-then-optimise pipeline is ubiquitous: a machine learning
+model produces a prediction---future demand, travel time, asset
+returns---and an optimiser converts that prediction into a decision
+such as an order quantity, a route, or a portfolio allocation.
+Training the predictor to minimise prediction error (MSE, MAE, or
+cross-entropy) is a natural choice, but it is not the right one:
+what matters for the pipeline is not whether the prediction is
+accurate but whether it induces a good decision.
+
+Zhai and Liu formalise this gap and address it by treating
+the entire predict-optimise pipeline as a Markov decision process.
+The LLM is the policy, the prediction is the action, and the reward
+is the negative cost incurred by the downstream optimiser when
+it acts on that prediction.
+
+The result is a principled RL post-training algorithm that works
+for \emph{any} downstream optimiser that can be evaluated as a
+black box---combinatorial, stochastic, or mixed-integer programmes
+included. This is a strict generalisation over prior decision-focused
+learning work, which typically requires differentiability or
+convexity to backpropagate through the optimiser.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{SFT with MSE/MAE objectives} trains the model to minimise
+the statistical distance between prediction and ground truth.
+This is agnostic to the cost function of the downstream problem:
+symmetric prediction errors are penalised equally, even when
+the downstream cost function is highly asymmetric (e.g., under-stocking
+costs three times more than over-stocking in retail).
+
+\textbf{SPO+ and differentiable optimisers} (Smart Predict-then-Optimise)
+backpropagate a task-loss surrogate through the optimiser layer.
+This requires the optimiser to be differentiable or admit a
+differentiable surrogate---a constraint that excludes most real
+combinatorial programmes and prevents joint reasoning with the
+optimiser's structure.
+
+\textbf{RLHF and outcome-reward RLVR} use human preferences or
+verifiable correctness as the reward. These signals are not naturally
+available for optimisation tasks where the ``correct'' answer depends
+on the unobserved ground truth $y^*$ and the problem's cost function.
+
+\section{Core Mechanism}
+
+\textbf{Black-box regret reward.}
+For each training instance, the LLM receives a context $x$,
+generates a prediction $\hat{y}$, and the downstream optimiser
+solves $\hat{z}(\hat{y}) = \arg\min_z c(z, \hat{y})$.
+The oracle decision $z^*(y^*) = \arg\min_z c(z, y^*)$ is computed
+with the true label $y^*$ (available at training time).
+Decision regret is the gap $c(\hat{z}(\hat{y}), y^*) - c(z^*(y^*), y^*)$.
+DFRL uses $r = -\text{Regret}$ as the per-step reward.
+
+\textbf{Chain-of-thought integration.}
+The LLM is prompted to reason before predicting.
+The full reasoning trace plus the final prediction form the
+trajectory over which policy gradient is computed, allowing
+the RL signal to shape both the prediction and the reasoning steps.
+
+\textbf{Heuristic warm-starting.}
+Exact regret evaluation (solving the downstream programme) is
+expensive. DFRL begins training with cheap approximate rewards
+(e.g., prediction MSE weighted by asymmetric cost coefficients)
+and switches to exact rewards once the policy reaches a
+predetermined KL divergence threshold from the SFT checkpoint.
+This reduces exact evaluations by approximately 40\% with
+negligible impact on final regret.
+
+\textbf{Reward correction.}
+When exact rewards are mixed with cheap approximations during
+the transition phase, an unbiasedness correction is applied:
+the cheap reward is shifted by an estimate of the bias between
+cheap and exact evaluations, computed from a small calibration set.
+
+\section{Technical Formulation}
+
+Let $\mathcal{D} = \{(x_i, y_i^*)\}$ be the training set of contexts
+and true outcomes. The LLM policy $\pi_\theta$ generates a prediction
+$\hat{y} \sim \pi_\theta(\cdot \mid x)$.
+
+The downstream optimiser is a black-box function
+$z^*(\cdot) : \mathcal{Y} \to \mathcal{Z}$ that maps any prediction
+to an optimal decision under that prediction:
+\[
+z^*(\hat{y}) = \arg\min_{z \in \mathcal{Z}} c(z, \hat{y}).
+\]
+Decision regret is:
+\[
+\text{Regret}(\hat{y};\, y^*) =
+  c\!\left(z^*(\hat{y}),\, y^*\right) - c\!\left(z^*(y^*),\, y^*\right).
+\]
+
+The RL reward is $r(x, \hat{y}) = -\text{Regret}(\hat{y};\, y^*)$, and
+DFRL maximises the policy gradient objective:
+\[
+\mathcal{L}(\theta) =
+  \mathbb{E}_{x \sim \mathcal{D},\; \hat{y} \sim \pi_\theta(\cdot \mid x)}
+  \!\left[r(x, \hat{y})\right].
+\]
+
+With reward correction, the cheap approximation $\tilde{r}$ replaces
+exact rewards with probability $1 - \lambda$, and the corrected
+reward is:
+\[
+r^{\text{corr}}(x, \hat{y}) =
+  \tilde{r}(x, \hat{y}) + \hat{\Delta}(x),
+\]
+where $\hat{\Delta}(x) = \mathbb{E}[r - \tilde{r} \mid x]$ is
+estimated from a held-out calibration batch.
+
+\section{Learning or Inference Procedure}
+
+Training begins from an SFT checkpoint fine-tuned to predict $y^*$
+directly (minimising MSE). DFRL then runs policy gradient (REINFORCE
+with a moving baseline) for a fixed number of steps:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Sample a batch of contexts $\{x_i\}$ from $\mathcal{D}$.
+  \item For each $x_i$, sample $K$ predictions $\{\hat{y}_i^{(k)}\}$
+    from $\pi_\theta(\cdot \mid x_i)$ using temperature sampling.
+  \item Evaluate rewards $r_i^{(k)}$ (exact or corrected approximate).
+  \item Compute the advantage
+    $A_i^{(k)} = r_i^{(k)} - \bar{r}_i$ where
+    $\bar{r}_i = \frac{1}{K}\sum_k r_i^{(k)}$.
+  \item Update $\theta$ with the REINFORCE gradient
+    $\nabla_\theta \mathcal{L} \approx
+      \frac{1}{K}\sum_k A_i^{(k)} \nabla_\theta \log \pi_\theta(\hat{y}_i^{(k)} \mid x_i)$.
+  \item Apply KL penalty to stay close to the SFT reference policy.
+\end{enumerate}
+
+At inference time the model runs chain-of-thought reasoning followed
+by a single-token prediction; no access to the optimiser is needed.
+
+\section{What the Guarantee Says}
+
+DFRL does not provide a formal convergence guarantee for the nonconvex
+RL objective. The authors give an asymptotic consistency argument:
+under mild regularity conditions on the cost function $c$ and the
+downstream optimiser, a policy that achieves zero regret on the
+training distribution also achieves low regret in expectation under
+the data-generating process.
+
+The reward correction is proven unbiased under the assumption that
+the bias $\Delta(x)$ is constant across rollouts from the same
+context---an assumption that holds when the cheap reward is a
+deterministic function of $(\hat{y}, y^*)$.
+
+Practically, the KL penalty from the SFT reference policy acts as
+an implicit regulariser that prevents the model from exploiting
+reward-hacking strategies such as predicting a constant that
+minimises expected regret under the training distribution but fails
+out of distribution.
+
+\section{Experimental Findings}
+
+\textbf{Synthetic benchmarks.}
+On the newsvendor problem (asymmetric over/under-stocking costs),
+DFRL achieves 28\% lower regret than SFT and 11\% lower than
+SPO+. On shortest-path planning (a combinatorial problem
+incompatible with SPO+), DFRL achieves 19\% lower regret than
+SFT; SPO+ cannot be applied. On portfolio allocation with
+CVaR constraints, DFRL achieves 24\% lower regret.
+
+\textbf{H\&M inventory planning.}
+On the retail dataset (product descriptions, historical sales,
+price elasticity), DFRL with chain-of-thought reduces regret
+by 31.4\% over the SFT baseline and 12.4\% over gradient-boosted
+trees trained with the newsvendor loss---currently the strongest
+non-LLM method on this task.
+
+\textbf{Scaling with chain-of-thought length.}
+Longer reasoning budgets (more tokens before the prediction)
+consistently reduce regret, with gains plateauing at around
+512 reasoning tokens on the H\&M task.
+
+\section{Ablations and Interpretation}
+
+\textbf{Exact vs.\ approximate rewards.}
+Training with exact regret rewards throughout achieves the
+best final performance but takes $2.3\times$ longer wall-clock
+time. Heuristic warm-starting recovers $>$95\% of the
+exact-reward gain at $1.4\times$ wall-clock time.
+
+\textbf{Without reward correction.}
+Removing the bias correction degrades regret by 4--7\% across
+tasks, confirming that the cheap-to-exact transition introduces
+meaningful gradient bias without correction.
+
+\textbf{Without chain-of-thought.}
+Turning off the reasoning prefix and predicting directly reduces
+the H\&M gain from 31.4\% to 18.2\%. The LLM appears to use
+the reasoning chain to infer the asymmetric structure of the cost.
+
+\textbf{Model size.}
+Experiments on 7B, 13B, and 70B parameter LLMs show regret
+reductions of 19\%, 25\%, and 31\% respectively, suggesting
+consistent but non-saturating scaling behaviour.
+
+\section*{Reference}
+
+Haotian Zhai, Leqi Liu.
+\textbf{Decision-Focused Reinforcement Learning for LLM Post-Training.}
+arXiv:2611.25597. arXiv preprint. 2026.
+\url{https://arxiv.org/abs/2611.25597}
+
+\end{document}

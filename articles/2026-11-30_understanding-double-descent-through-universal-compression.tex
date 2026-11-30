@@ -1,0 +1,300 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-11-30}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  double descent \textbullet{}
+  generalization theory \textbullet{}
+  universal compression \textbullet{}
+  minimum description length}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Understanding Double Descent\\
+  through Universal Compression}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  NeurIPS 2026 Paper Decomposes the Generalization Peak into
+  Four Measurable Terms, Identifying Minimax Regret as the Culprit}\par\vspace{6pt}
+
+{\small\textbf{By} Jiaxuan Cheng, Addison Spiegel}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.33759 \textbullet{}
+  stat.ML \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A new NeurIPS 2026 paper explains the mysterious double-descent curve
+in neural-network generalization by decomposing the maximum-likelihood
+estimator's excess test cross-entropy into four interpretable terms
+drawn from universal compression theory. The analysis pinpoints the
+minimax batch regret term as the driver of the peak near the interpolation
+threshold and identifies ensemble averaging and implicit regularization
+as the mechanisms that suppress it in the overparameterized regime.
+Experiments on 5-layer CNNs spanning the interpolation threshold confirm
+the decomposition's predictions.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] The double-descent generalization peak is well documented
+    but lacks a decomposition that makes each contributing factor
+    individually measurable across general model classes.
+  \item[Why it matters:] Understanding why overparameterization helps ---
+    and when it does not --- guides architectural choices and informs
+    implicit regularization in modern deep learning.
+  \item[Method:] Bound the MLE's excess cross-entropy via universal
+    compression into four terms: approximation + shift, minimax batch
+    regret, prior cost, and MLE--Bayes gap; validate with CNN width sweeps.
+  \item[Result:] Minimax batch regret peaks at the interpolation threshold;
+    SGLD ensembles show visibly lower peaks than SGD, confirming the
+    MLE--Bayes gap term's empirical role.
+  \item[Evidence:] 5-layer CNNs trained on CIFAR-10 at 20\% and 100\%
+    label noise across model widths spanning the interpolation threshold.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The double-descent curve --- where test loss first falls, peaks sharply
+near the interpolation threshold, and then falls again as model size
+grows --- has been reproduced across linear models, kernel machines,
+and deep neural networks. Its existence contradicts the classical
+bias-variance tradeoff, which predicts monotonically worsening
+test performance beyond the optimal capacity point.
+
+Several partial explanations exist. For linear models, benign overfitting
+theory shows that the minimum-norm interpolant generalizes when the
+data lies in a high-dimensional space and the signal is spread across
+many coordinates. Neural tangent kernel analyses extend this intuition
+to infinite-width networks. But a unified account that (a) applies to
+general model classes, (b) identifies which component of generalization
+error creates the peak, and (c) predicts when overparameterization
+actually helps, has remained elusive.
+
+Cheng and Spiegel address this gap by connecting double descent to
+minimum description length (MDL) and universal compression, two
+well-developed frameworks from information theory and statistical
+learning theory that bound generalization in terms of coding length.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Benign overfitting theory} requires specific inductive biases
+(minimum-norm interpolation) and high-dimensional, spread-out signal;
+it does not apply to neural networks trained with SGD in the typical regime.
+
+\textbf{NTK analyses} require infinite width and do not capture the
+double-descent peak at finite interpolation thresholds encountered
+in practice.
+
+\textbf{PAC-Bayes bounds} give generalization guarantees for Bayesian
+averaging but do not explain why the MLE (a point estimator) also
+eventually generalizes beyond the threshold, nor do they decompose
+the error into the components that create and then suppress the peak.
+
+\textbf{Empirical studies} (e.g., Belkin et al.\ 2019; Nakkiran et al.\
+2020) document the phenomenon thoroughly but do not offer a theoretical
+decomposition that separates the contributions of model expressivity,
+overfitting, regularization, and estimation efficiency.
+
+\section{Core Mechanism}
+
+The key observation is that the excess test cross-entropy of the MLE
+can be bounded using the regret of a universal code for the training
+sequence. Universal codes, by their construction, adapt to the
+complexity of the data-generating process; their regret over a finite
+sample can be decomposed into terms that map cleanly onto the components
+of generalization error.
+
+\textbf{Minimax regret at the threshold.} Near the interpolation threshold,
+the model class $\Theta$ has just enough capacity to memorize the
+training set. This means there exist many parameter vectors
+$\theta \in \Theta$ that achieve zero empirical loss but assign very
+different probabilities to test points. A universal code must compete
+with all of them simultaneously, which inflates the regret. This
+inflation maps to the peak in the generalization bound.
+
+\textbf{Overparameterization suppresses two terms.} Once $\Theta$
+is large enough that gradient descent finds solutions with implicit
+low-complexity bias, the prior cost $-\log \pi(\hat{\theta})$ is small
+(the optimizer gravitates toward simple, high-prior-probability solutions).
+Simultaneously, the posterior concentrates more sharply, shrinking
+the MLE--Bayes gap. Together these two terms diminish faster than
+the minimax regret grows in the underparameterized regime, producing
+the descent on the right side of the peak.
+
+\section{Technical Formulation}
+
+Let $p^*$ denote the true data-generating distribution, and let
+$\{p_\theta : \theta \in \Theta\}$ be the model family. Given $n$ i.i.d.\
+training samples, the MLE is $\hat{\theta} = \arg\max_\theta \hat{\mathcal{L}}(\theta)$.
+Define the excess test cross-entropy as
+$\mathcal{R}(\hat{\theta}) = \mathbb{E}_{x \sim p^*}[-\log p_{\hat{\theta}}(x)] -
+H(p^*)$, the gap above the entropy of $p^*$.
+
+The main theorem states:
+\begin{align}
+\mathcal{R}(\hat{\theta}) &\leq
+  \underbrace{\inf_{\theta \in \Theta} D_{\mathrm{KL}}(p^* \| p_\theta)}_{\text{approx.\ + shift}}
+  + \underbrace{\sup_{\theta \in \Theta}\bigl[\hat{\mathcal{R}}(\theta) - \mathcal{R}(\theta)\bigr]}_{\text{minimax batch regret}} \notag \\
+  &\quad + \underbrace{-\log \pi(\hat{\theta})}_{\text{prior cost}}
+  + \underbrace{\Delta_{\mathrm{Bayes}}}_{\text{MLE--Bayes gap}}
+\end{align}
+
+Each term has a distinct role:
+\begin{itemize}[itemsep=1pt,parsep=0pt,leftmargin=*]
+  \item \textbf{Approx.\ + shift:} $\inf_\theta D_{\mathrm{KL}}(p^* \| p_\theta)$
+    measures how well the best model in $\Theta$ approximates $p^*$.
+    Strictly decreasing in model capacity; zero when $p^* \in \{p_\theta\}$.
+  \item \textbf{Minimax batch regret:}
+    $\sup_\theta [\hat{\mathcal{R}}(\theta) - \mathcal{R}(\theta)]$
+    is a uniform convergence term. At the interpolation threshold,
+    this supremum is maximized: many $\theta$ fit the training data
+    with zero empirical loss but diverge on the population.
+  \item \textbf{Prior cost:} $-\log \pi(\hat{\theta})$ penalizes the
+    implicit complexity of the solution found by MLE. With implicit
+    regularization (gradient descent bias), this is small in
+    overparameterized models.
+  \item \textbf{MLE--Bayes gap:} $\Delta_{\mathrm{Bayes}} = \mathcal{R}(\hat{\theta})
+    - \mathcal{R}(\theta_{\mathrm{Bayes}})$ is the sub-optimality of
+    the point estimate relative to Bayesian model averaging.
+    Shrinks as the posterior concentrates.
+\end{itemize}
+
+The minimax batch regret can be related to the Rissanen minimax regret
+$\mathcal{R}_n^*(\Theta)$ of a universal code for $\Theta$:
+\begin{equation}
+  \mathcal{R}_n^*(\Theta) = \log \int_\Theta \exp\bigl(n\,\hat{\mathcal{L}}(\theta)\bigr)\,d\theta
+\end{equation}
+Near the interpolation threshold this integral is dominated by the
+exponentially many solutions that perfectly fit the training set,
+causing $\mathcal{R}_n^*(\Theta)$ to diverge at a rate governed by
+the combinatorial complexity of the interpolating set.
+
+\section{Learning or Inference Procedure}
+
+The paper does not propose a new training algorithm. The theoretical
+results apply to any MLE in a parametric model family.
+
+Experimentally, the authors train 5-layer CNNs (with varying channel
+widths $w \in \{4, 8, 16, \ldots, 512\}$) on CIFAR-10 under two
+noise conditions: 20\% random label noise and 100\% random label
+noise. Training uses SGD with momentum and standard data augmentation.
+To approximate Bayesian averaging, they also train SGLD (stochastic
+gradient Langevin dynamics) ensembles: multiple chains with injected
+Gaussian noise that samples from the posterior.
+
+The gap between SGD test loss and SGLD ensemble test loss at each
+width provides an empirical estimate of $\Delta_{\mathrm{Bayes}}$,
+the fourth term in the decomposition.
+
+\section{What the Guarantee Says}
+
+The main result is an upper bound on $\mathcal{R}(\hat{\theta})$.
+It is not tight in general; the bound may exceed the true risk.
+However, each of the four terms can in principle be measured or bounded
+separately, making the decomposition operationally useful even when
+exact tightness is not established.
+
+The key qualitative guarantee is a \emph{phase portrait}: as model
+capacity grows from under- to over-parameterized,
+\begin{enumerate}[itemsep=1pt,parsep=0pt]
+  \item the approximation + shift term decreases monotonically,
+  \item the minimax batch regret peaks and then may decrease if the
+    solution space concentrates implicitly,
+  \item the prior cost and MLE--Bayes gap both decrease once the
+    implicit regularization takes hold.
+\end{enumerate}
+The sum of these trajectories traces the characteristic double-descent shape.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{SGD double descent (20\% noise):} Clear peak at the
+    interpolation width for CIFAR-10 with 20\% label noise. The SGD
+    test error peaks at $w \approx 64$ channels; both smaller and
+    larger networks generalize better.
+  \item \textbf{SGLD ensemble (20\% noise):} The ensemble's test error
+    is lower than SGD's near the peak, with the peak being both
+    shallower and shifted. This confirms the MLE--Bayes gap term
+    contributes a measurable fraction of the peak height.
+  \item \textbf{100\% label noise:} When all labels are random, the
+    approximation + shift term is zero by construction (no signal to
+    fit). The gap between SGD and the SGLD ensemble at the interpolation
+    threshold becomes very large, consistent with the MLE--Bayes gap
+    dominating in the absence of signal.
+  \item \textbf{Minimax regret alignment:} The empirically measured
+    uniform convergence gap $\sup_\theta [\hat{\mathcal{R}}(\theta)
+    - \mathcal{R}(\theta)]$ peaks at the same width as the test-loss
+    peak, providing direct empirical support for the decomposition.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Varying noise levels.} As label noise increases from 0\%
+to 100\%, the peak becomes more pronounced for SGD but less pronounced
+for the SGLD ensemble, confirming that the MLE--Bayes gap grows
+with noise while the minimax regret is noise-independent to first order.
+
+\textbf{Width vs.\ depth.} The paper primarily varies width; depth
+ablations (not fully reported) show qualitatively similar double-descent
+curves, suggesting the decomposition is not architecture-specific.
+
+\textbf{Ensemble size.} Increasing the number of SGLD chains from
+5 to 20 smooths the peak further, consistent with a richer approximation
+of the posterior reducing $\Delta_{\mathrm{Bayes}}$.
+
+\textbf{Implicit vs.\ explicit regularization.} Adding $\ell_2$
+weight decay reduces the peak height for SGD but does so by decreasing
+the prior cost term, not the minimax regret. This separability --- two
+different interventions act on two different terms --- validates the
+decomposition as a diagnostic tool.
+
+\textbf{Scope.} The authors emphasize that the experimental sweeps
+are less extensive than prior studies (e.g., Nakkiran et al.\ 2020)
+and that the largest modern architectures were not tested; the theory
+applies broadly, but empirical validation at scale remains future work.
+
+\section*{Reference}
+
+Jiaxuan Cheng, Addison Spiegel.
+\textbf{Understanding Double Descent through Universal Compression.}
+arXiv:2611.33759. stat.ML. NeurIPS 2026. 20 pages, 6 figures.\\
+\url{https://arxiv.org/abs/2611.33759}
+
+\end{document}

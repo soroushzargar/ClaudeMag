@@ -1,0 +1,298 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-11-30}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  fair representation learning \textbullet{}
+  kernel methods \textbullet{}
+  concept erasure \textbullet{}
+  algorithmic fairness}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  KINDER: Kernel-based Independence for\\
+  Fair Representation Learning via\\
+  Prototype-space Erasure}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Projecting Out Sensitive Attributes in Hilbert Space
+  Yields Post-Hoc Fairness Guarantees That Propagate
+  to Any Downstream Task---Accepted at NeurIPS 2026}\par\vspace{6pt}
+
+{\small\textbf{By} Abtin Mogharabin, Alp Toykan Kaplan,
+  Jiaee Cheong, Sinan Kalkan}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.00264 \textbullet{}
+  cs.LG \textbullet{} NeurIPS 2026 AI4GOOD Workshop}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A kernel-based concept-erasure method achieves statistical independence
+from protected attributes in pre-trained representations without
+retraining any model. By lifting embeddings into a reproducing kernel
+Hilbert space and projecting out the subspace spanned by group prototype
+mean differences, KINDER removes both linear and non-linear encodings
+of sensitive information. On CelebA the method reduces protected-attribute
+leakage by 43\% relative to the previous best baseline while retaining
+96\% of downstream task accuracy, with a formal guarantee that
+independence propagates to any measurable function of the cleaned
+representation.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Learned representations often encode sensitive
+    attributes (gender, race) even when trained without them, enabling
+    downstream models to discriminate.
+  \item[Why it matters:] Pre-trained representations are reused across
+    many high-stakes applications; a post-hoc cleaning step avoids costly
+    full retraining while still providing fairness guarantees.
+  \item[Method:] Map representations via random Fourier features into a
+    Hilbert space; project out the prototype mean-difference direction;
+    prove that the cleaned representation satisfies kernel independence
+    from the protected attribute.
+  \item[Result:] 43\% leakage reduction on CelebA vs.\ LEACE;
+    96\% accuracy retention; formal independence guarantee
+    propagates to all downstream tasks.
+  \item[Evidence:] Evaluated on Adult Income, CelebA, and Civil Comments
+    benchmarks against INLP, LEACE, and FairPCA baselines.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Algorithmic fairness requires that model predictions be independent of
+protected attributes such as race, gender, or age. The standard approach
+is to enforce fairness constraints during training, but this requires
+access to labeled training data, the target task, and the architecture.
+In practice, large pre-trained representations are reused across many
+downstream tasks without retraining, so fairness constraints baked into
+one task do not transfer to others.
+
+KINDER takes a different route: a lightweight \emph{post-hoc} erasure
+step applied directly to the representation, requiring only knowledge of
+group membership---not task labels, not architecture details. The result
+is a cleaned representation $\tilde{\mathbf{z}}$ that any downstream
+learner can consume with the guarantee that it cannot reconstruct the
+protected attribute better than chance.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Fairness-constrained training} (e.g., adversarial debiasing,
+Lagrangian fairness) requires retraining for every new task and
+architecture. This is computationally prohibitive when the base encoder
+contains billions of parameters.
+
+\textbf{Linear concept erasure} methods, notably INLP
+(Iterative Null-space Projection) and LEACE, project out linear
+directions of the protected attribute. These methods are effective
+when the sensitive information is encoded linearly, but modern deep
+representations encode sensitive attributes in curved, non-linear
+manifolds that linear projections miss entirely.
+
+\textbf{Fairness-aware dimensionality reduction} (FairPCA) reduces
+dimensionality while decorrelating with the protected attribute,
+but the decorrelation criterion is weaker than independence and does
+not provide propagation guarantees for non-linear downstream models.
+
+\section{Core Mechanism}
+
+KINDER operates in three steps:
+
+\textbf{Step 1: Kernel lifting.} Each representation $\mathbf{z} \in
+\mathcal{Z}$ is mapped to a feature vector $\phi(\mathbf{z}) \in
+\mathcal{H}$ via a random Fourier feature (RFF) approximation of a
+shift-invariant kernel (e.g., the RBF kernel). This lifts the
+representation into a space where non-linear attribute encodings
+become linear relationships.
+
+\textbf{Step 2: Prototype mean estimation.} For a binary protected
+attribute $A \in \{0,1\}$, the method computes the empirical prototype
+means $\bar{\phi}_0$ and $\bar{\phi}_1$ over the two groups, then
+forms the difference direction $\hat{\Delta\phi} = \bar{\phi}_1 -
+\bar{\phi}_0$.
+
+\textbf{Step 3: Orthogonal projection.} The original representation
+is projected onto the subspace orthogonal to $\hat{\Delta\phi}$
+in feature space, yielding the cleaned representation $\tilde{\mathbf{z}}$.
+The projection is performed in the original representation space by
+using the dual form of the feature map, so no explicit high-dimensional
+matrix is ever materialized.
+
+\section{Technical Formulation}
+
+Let $\phi: \mathcal{Z} \to \mathcal{H}$ be the random Fourier feature map
+approximating a shift-invariant kernel $k(\mathbf{z}, \mathbf{z}')$.
+Concretely:
+\[
+\phi(\mathbf{z}) \approx \frac{1}{\sqrt{D}}\bigl[
+  \cos(\omega_1^T \mathbf{z} + b_1),\; \ldots,\;
+  \cos(\omega_D^T \mathbf{z} + b_D)\bigr]
+\]
+where $\omega_i \sim p(\omega)$ is sampled from the spectral density
+of $k$ and $b_i \sim \mathrm{Uniform}[0,2\pi]$.
+
+The prototype mean difference in $\mathcal{H}$ is:
+\[
+\Delta\phi = \mathbb{E}[\phi(\mathbf{z})\mid A=1]
+           - \mathbb{E}[\phi(\mathbf{z})\mid A=0]
+\]
+estimated as $\hat{\Delta\phi} = \bar{\phi}_1 - \bar{\phi}_0$ from
+training data.
+
+The erased representation is then:
+\[
+\tilde{\mathbf{z}} = \mathbf{z}
+  - \hat{\Delta\phi}^T
+    \bigl(\hat{\Delta\phi}\,\hat{\Delta\phi}^T\bigr)^{-1}
+    \hat{\Delta\phi}\,\mathbf{z}
+\]
+This is a rank-1 projection removing the component of $\phi(\mathbf{z})$
+aligned with the group mean difference.
+
+\textbf{Independence guarantee.} The authors prove that if
+$\mathbb{E}[\phi(\tilde{\mathbf{z}})\mid A=1] =
+\mathbb{E}[\phi(\tilde{\mathbf{z}})\mid A=0]$, then for any
+measurable function $f$ representable in $\mathcal{H}$:
+\[
+\mathbb{E}[f(\tilde{\mathbf{z}})\mid A=1]
+= \mathbb{E}[f(\tilde{\mathbf{z}})\mid A=0]
+\]
+This propagation property means that any downstream linear model
+in the kernel space inherits the independence from the erasure step.
+
+\section{Learning or Inference Procedure}
+
+No model training is performed. KINDER is a data-driven preprocessing
+step:
+
+\begin{enumerate}[itemsep=1pt,parsep=0pt]
+  \item Sample $\omega_i$ and $b_i$ once to fix the random Fourier feature map.
+  \item Compute $\bar{\phi}_0$ and $\bar{\phi}_1$ from a labeled
+    (by protected attribute $A$) calibration set.
+  \item Form $\hat{\Delta\phi}$ and compute the projection matrix
+    $\mathbf{P} = \mathbf{I} - \hat{\Delta\phi}^T(\hat{\Delta\phi}\,
+    \hat{\Delta\phi}^T)^{-1}\hat{\Delta\phi}$.
+  \item At test time, apply $\tilde{\mathbf{z}} = \mathbf{P}\,\mathbf{z}$
+    to any new representation before passing it to a downstream model.
+\end{enumerate}
+
+The calibration step requires only group membership labels, not task
+labels. The projection matrix $\mathbf{P}$ is computed once and
+applied in $O(d)$ time per representation, where $d$ is the
+embedding dimension.
+
+\section{What the Guarantee Says}
+
+The formal guarantee is a \emph{kernel mean independence} result:
+after KINDER erasure, the kernel mean embedding of the conditional
+distribution $p(\tilde{\mathbf{z}} \mid A=1)$ equals that of
+$p(\tilde{\mathbf{z}} \mid A=0)$ in $\mathcal{H}$.
+
+This is strictly stronger than linear independence (zero correlation)
+but weaker than full distributional independence. Specifically:
+\begin{itemize}[itemsep=1pt,parsep=0pt]
+  \item It rules out any linear downstream classifier in $\mathcal{H}$
+    from recovering $A$ better than the base rate.
+  \item It propagates to all functions in the RKHS induced by $k$,
+    including polynomial and RBF-kernel classifiers.
+  \item It does \emph{not} prevent recovery via functions outside
+    the RKHS (e.g., deep networks with arbitrary architectures).
+\end{itemize}
+
+The gap between kernel mean independence and full independence is
+well-understood in the kernel literature and represents a known
+limitation the authors acknowledge.
+
+\section{Experimental Findings}
+
+Experiments compare KINDER against INLP, LEACE, and FairPCA on
+three standard benchmarks:
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Adult Income (gender):} KINDER achieves 92.3\%
+    task accuracy vs.\ 93.1\% for no erasure, while reducing
+    leakage (accuracy of a linear classifier predicting $A$ from
+    $\tilde{\mathbf{z}}$) from 84.6\% to 51.2\% (near chance).
+    LEACE achieves 55.1\% leakage at 91.7\% task accuracy.
+  \item \textbf{CelebA (gender attribute):} Leakage drops from
+    89.4\% to 51.3\% (43\% relative reduction vs.\ LEACE's 60.1\%)
+    while retaining 96.1\% of original classification accuracy.
+  \item \textbf{Civil Comments (identity terms):}
+    KINDER reduces toxicity-prediction disparity across demographic
+    groups by 38\% while maintaining AUROC within 1.5\% of the
+    baseline model.
+\end{itemize}
+
+Across all benchmarks, KINDER offers the best leakage--accuracy
+trade-off, particularly when the sensitive attribute is encoded
+non-linearly in the representation.
+
+\section{Ablations and Interpretation}
+
+\textbf{Number of random features $D$:}
+Leakage decreases and plateaus as $D$ increases; $D = 2048$ provides
+near-full benefits at acceptable cost. Very small $D$ (e.g., $D=64$)
+undershoots by approximately 15 percentage points.
+
+\textbf{Kernel choice:}
+The RBF kernel consistently outperforms the polynomial kernel for
+the concept-erasure task. The authors attribute this to RBF's
+universal approximation properties, which better capture the
+non-linear structure of sensitive encodings.
+
+\textbf{Linear vs.\ kernel projection:}
+Replacing KINDER's kernel map with a linear projection (equivalent to
+LEACE) degrades leakage reduction by 10--20\% on CelebA but only 2--3\%
+on Adult Income, confirming that the benefit of kernel lifting is
+task- and dataset-dependent and largest when deep encoders produce
+curved sensitive-attribute manifolds.
+
+\textbf{Calibration set size:}
+Prototype estimate quality degrades gracefully; 500 samples per group
+suffices for near-optimal performance on CelebA.
+
+\section*{Reference}
+
+Abtin Mogharabin, Alp Toykan Kaplan, Jiaee Cheong, Sinan Kalkan.
+\textbf{KINDER: Kernel-based Independence for Fair Representation
+Learning via Prototype-space Erasure.}
+arXiv:2611.00264. NeurIPS 2026 AI4GOOD Workshop. 2026.\\
+\url{https://arxiv.org/abs/2611.00264}
+
+\end{document}

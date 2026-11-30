@@ -1,0 +1,30 @@
+ML Papers — Edition 2026-11-30
+==============================
+Five recent papers from arXiv (2611.* series, November 2026), covering
+LLM post-training, diffusion transformers, fair representation learning,
+generalization theory, and multimodal vision encoding.
+
+1. Decision-Focused Reinforcement Learning for LLM Post-Training
+   Authors: Haotian Zhai, Leqi Liu
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.25597
+
+2. Role-Separated Diffusion Transformers: Global Rule Isolation and Deterministic Sampling Manifold Compression
+   Authors: Zhiguang Liu, Yi Shang
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.19009
+
+3. KINDER: Kernel-based Independence for Fair Representation Learning via Prototype-space Erasure
+   Authors: Abtin Mogharabin, Alp Toykan Kaplan, Jiaee Cheong, Sinan Kalkan
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2611.00264
+
+4. Understanding Double Descent through Universal Compression
+   Authors: Jiaxuan Cheng, Addison Spiegel
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2611.33759
+
+5. Unbundling Multimodal Vision Encoding
+   Authors: Ellis Brown, Chris Hoang, Shengyi Qian, Shang-Wen Li, Mike Lewis, Marjan Ghazvininejad, Luke Zettlemoyer, Lucas Beyer, Mengye Ren, Jakob Verbeek, Saining Xie, Hu Xu
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.17334
