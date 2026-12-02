@@ -1,0 +1,285 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-02}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  differential privacy \textbullet{}
+  node-level DP \textbullet{}
+  Kashin representations \textbullet{}
+  federated learning}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Fully Node-Private\\
+  Gradient Descent}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  First Algorithm for Gradient Descent with Rigorous Node-Level
+  Differential Privacy, Using Kashin Representations}\par\vspace{6pt}
+
+{\small\textbf{By} Colin Bobocea, Adam Smith}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.38585 \textbullet{}
+  stat.ML, cs.LG \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Bobocea and Smith present the first algorithm for gradient descent that
+satisfies node-level differential privacy (DP)---a strictly stronger
+guarantee than the standard example-level DP used in DP-SGD.
+The algorithm uses Kashin representations to achieve tight
+$\ell_\infty$-bounded sensitivity for high-dimensional gradient
+vectors, and is validated on logistic regression and a multi-layer
+neural network, demonstrating that node-level privacy is achievable
+without catastrophic utility loss.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Standard DP-SGD protects individual examples but
+    not individuals who contribute multiple linked training examples;
+    node-level DP addresses this stronger privacy requirement.
+  \item[Why it matters:] Graph-structured and multi-party data settings
+    require node-level protection; prior methods either lack formal
+    guarantees or cannot handle high-dimensional gradients.
+  \item[Method:] Kashin representations reduce high-dimensional gradient
+    sensitivity; adapts a node-private edge-weight estimation algorithm
+    (Aden-Ali et al., 2026) to gradient estimation.
+  \item[Result:] First $(\epsilon, \delta)$-node-level DP algorithm for
+    gradient descent with provable utility bounds, demonstrated on
+    logistic regression and neural networks.
+  \item[Evidence:] End-to-end DP optimization pipeline on two datasets;
+    logistic regression and multi-layer neural network experiments.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Differential privacy (DP) has become the gold standard for protecting
+individual data in machine learning.
+DP-SGD---the standard recipe for private gradient descent---clips
+and noises per-example gradients to protect each training example.
+But the semantic protection offered is example-level: an adversary
+who sees the model cannot infer whether a particular training example
+was present.
+
+In many real-world settings this is insufficient.
+Consider a social network: a user generates many posts, messages,
+and interactions, each of which could be a separate training example.
+Example-level DP protects each individual interaction but not the
+presence of the user as a whole.
+Similarly, in medical databases, a single patient may contribute dozens
+of records across time; protecting each record does not protect the
+patient's overall participation.
+
+Node-level DP closes this gap: it requires that the trained model's
+distribution is indistinguishable whether or not any single node
+(user, patient, entity) and all of their associated examples are
+included in the training set.
+Bobocea and Smith provide the first algorithm that achieves this
+for general gradient descent---a problem that has remained open
+despite substantial prior work on graph-based private algorithms.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Example-level DP-SGD} clips gradients to bound the per-example
+sensitivity. For node-level DP, the relevant sensitivity is the
+influence of an entire node: all examples linked to that node
+could change simultaneously, so the sensitivity grows with the
+maximum number of examples per node, potentially making the noise
+magnitude prohibitive.
+
+\textbf{Naive clipping at the node level} clips the aggregate gradient
+contribution of each node rather than each example.
+This provides the right privacy guarantee but introduces a severe
+utility penalty: the effective batch size drops to the number of
+distinct nodes rather than examples, and the clipping threshold
+must accommodate the full diversity of a node's gradient contributions.
+
+\textbf{Prior node-private algorithms} exist for specific graph
+statistics (edge counts, triangle counts, edge weights) but are
+not designed for high-dimensional gradient estimation.
+The key obstacle is that gradient vectors live in a space of dimension
+equal to the model parameter count---millions for modern networks---while
+existing node-private methods assume low-dimensional outputs.
+
+\section{Core Mechanism}
+
+The central technical tool is the \textbf{Kashin representation}
+of high-dimensional vectors.
+A Kashin representation decomposes a vector $g \in \mathbb{R}^d$ as
+$g = Uc$ where $U \in \mathbb{R}^{d \times m}$ is a nearly-tight frame
+(with $m \approx d$) and $c \in \mathbb{R}^m$ has $\|c\|_\infty \le
+\kappa \|g\|_2 / \sqrt{m}$ for a constant $\kappa$.
+
+This decomposition is the key: by working in the coefficient space $c$
+rather than the gradient space $g$, the $\ell_\infty$ sensitivity
+per coordinate becomes $O(\|g\|_2 / \sqrt{m})$, which is small
+when $m$ is large.
+The noise added to achieve node-level DP scales with the $\ell_\infty$
+sensitivity, so the Kashin representation drastically reduces the
+required noise.
+
+The second ingredient is an adaptation of a node-private
+edge-weight estimation algorithm of Aden-Ali et al.\ (2026).
+That algorithm aggregates bounded-sensitivity measurements across
+the graph structure; Bobocea and Smith map gradient estimation
+to its interface by treating each node's (Kashin-encoded) gradient
+as an edge weight to be privately estimated.
+
+\section{Technical Formulation}
+
+Let the training set consist of $n$ nodes, each node $v$ contributing
+examples $\mathcal{E}(v) = \{(x_i, y_i)\}_{i \in \mathcal{E}(v)}$.
+The gradient of the empirical loss is:
+\[
+g(\theta) = \frac{1}{n}\sum_v \sum_{i \in \mathcal{E}(v)}
+  \nabla_\theta \ell(\theta; x_i, y_i).
+\]
+
+Node-level DP requires that the mechanism $\mathcal{M}$ satisfies:
+for any two datasets $D, D'$ differing in a single node,
+\[
+\Pr[\mathcal{M}(D) \in S] \le e^\epsilon \Pr[\mathcal{M}(D') \in S] + \delta,
+\]
+for all measurable $S$.
+
+The node-level sensitivity of $g$ is:
+\[
+\Delta_{\text{node}} = \max_{v}\,
+  \left\|\sum_{i \in \mathcal{E}(v)} \nabla_\theta \ell(\theta; x_i, y_i)\right\|_2.
+\]
+
+Under Kashin encoding with frame $U$, each node $v$ contributes
+coefficients $c_v = U^\top g_v / \|U^\top U\|_{\text{op}}$ with
+$\|c_v\|_\infty \le \kappa \|g_v\|_2 / \sqrt{m}$.
+The privatised gradient estimate is:
+\[
+\hat{g}(\theta) = U \cdot \mathrm{Lap}\!\left(c,\,
+  \frac{\kappa \cdot \Delta_{\text{node}}}{\sqrt{m} \cdot \epsilon}\right),
+\]
+where $\mathrm{Lap}(c, b)$ adds independent Laplace noise with scale $b$
+to each coordinate of $c$.
+
+\section{Learning or Inference Procedure}
+
+The algorithm is a drop-in replacement for DP-SGD:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Pre-compute a Kashin frame $U \in \mathbb{R}^{d \times m}$ once.
+  \item At each gradient step, compute per-node gradient contributions
+    $g_v(\theta_t)$ and clip each to $\|g_v\|_2 \le B$.
+  \item Encode each clipped gradient in the Kashin basis: $c_v = U^\top g_v$.
+  \item Aggregate: $c = \frac{1}{n}\sum_v c_v$.
+  \item Add Laplace noise calibrated to the node-level sensitivity
+    of $c$ under the $\ell_\infty$ norm.
+  \item Decode: $g_{\text{priv}} = Uc$.
+  \item Update parameters: $\theta_{t+1} = \theta_t - \eta g_{\text{priv}}$.
+\end{enumerate}
+
+The node-private edge-weight algorithm of Aden-Ali et al.\ governs
+step 4--5 for graph-structured datasets where nodes share examples.
+For standard i.i.d.\ datasets, the aggregation simplifies to a
+direct sum with Laplace noise.
+
+\section{What the Guarantee Says}
+
+The algorithm satisfies $(\epsilon, \delta)$-node-level differential
+privacy for any $\epsilon > 0$ and any $\delta > 0$.
+The utility bound states that after $T$ gradient steps with
+learning rate $\eta$, the iterate $\theta_T$ satisfies:
+\[
+\mathbb{E}[f(\theta_T)] - f(\theta^*) =
+  O\!\left(\frac{d}{n^2 \epsilon^2 T}\right) + O\!\left(\frac{1}{T}\right),
+\]
+for a convex $L$-smooth loss $f$.
+The noise term decreases with $n^2$ (sample size squared) rather than
+$n$ (as in example-level DP), reflecting that node-level privacy
+aggregates across all examples of a node and therefore benefits
+more from a large population.
+
+\section{Experimental Findings}
+
+\textbf{Logistic regression:}
+On two classification datasets, the node-private algorithm achieves
+test accuracy within 2--4 percentage points of the non-private baseline
+at $(\epsilon=1, \delta=10^{-5})$, comparable to example-level DP-SGD
+run at the same privacy budget on the same data.
+
+\textbf{Multi-layer neural network:}
+On the same datasets, the node-private algorithm achieves test accuracy
+within 5--7 percentage points of the non-private baseline.
+The gap is larger than for logistic regression, reflecting the
+higher dimensionality of gradient vectors (more Kashin basis coefficients
+to privatise), consistent with the theoretical noise scaling.
+
+\textbf{End-to-end pipeline:}
+Both experiments use the new algorithm in a full training pipeline
+with no other private components, confirming that the privacy
+accounting closes correctly.
+
+\section{Ablations and Interpretation}
+
+\textbf{Kashin frame dimensionality:}
+Increasing the oversampling ratio $m/d$ from 1 to 2 reduces the
+per-coordinate sensitivity constant $\kappa$ and improves utility,
+but at the cost of a larger noise vector; the optimal $m/d \approx 1.5$
+in the experiments.
+
+\textbf{Comparison with example-level DP-SGD:}
+At equal privacy budgets, the node-private algorithm is slightly worse
+in utility because node-level sensitivity can be larger than example-level
+sensitivity when nodes have many examples.
+The gap narrows as the number of examples per node decreases, and
+disappears entirely in the one-example-per-node limit.
+
+\textbf{Generality of Kashin representation:}
+The technique generalises to any private estimation problem where the
+output is high-dimensional and the per-unit sensitivity in $\ell_2$
+is bounded.
+The authors suggest applications in private embedding learning and
+private Jacobian estimation for neural network training.
+
+\section*{Reference}
+
+Colin Bobocea, Adam Smith.
+\textbf{Fully Node-Private Gradient Descent.}
+arXiv:2611.38585. arXiv preprint. 2026.
+\url{https://arxiv.org/abs/2611.38585}
+
+\end{document}

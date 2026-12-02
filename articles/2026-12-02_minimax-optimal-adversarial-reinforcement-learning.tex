@@ -1,0 +1,266 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-02}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  adversarial MDP \textbullet{}
+  minimax regret \textbullet{}
+  reinforcement learning theory \textbullet{}
+  non-stationary environments}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Minimax Optimal Adversarial\\
+  Reinforcement Learning}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  First Algorithm with Matching Lower Bound for Episodic MDPs
+  with Adversarially Changing Transitions}\par\vspace{6pt}
+
+{\small\textbf{By} Yudan Wang, Kaiyi Ji, Ming Shi, Shaofeng Zou}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.38536 \textbullet{}
+  stat.ML, cs.LG \textbullet{} ICLR 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+An algorithm for episodic reinforcement learning with adversarially
+changing transition kernels achieves the minimax optimal regret bound,
+accompanied by a matching lower bound that proves no algorithm can do
+better in the worst case.
+The result, published at ICLR 2026, closes a long-standing gap
+in the theory of non-stationary MDPs and provides a principled
+foundation for RL in environments where dynamics change adversarially
+across episodes.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Episodic MDPs where an adversary changes the transition
+    kernel at each episode; prior regret bounds can become vacuous when
+    dynamics variation grows with the number of episodes.
+  \item[Why it matters:] Many real-world RL deployments face environments
+    that change over time (robotics, economics, multi-agent games);
+    minimax optimality provides the strongest possible robustness guarantee.
+  \item[Method:] Variance-aware policy optimisation with explicit tracking
+    of adversarial dynamics variation; algorithm and lower bound jointly
+    establish minimax optimality.
+  \item[Result:] Minimax optimal regret for adversarial MDPs with $H$
+    steps, $S$ states, $A$ actions, over $K$ episodes, with tight
+    dependence on cumulative dynamics variation $\Delta$.
+  \item[Evidence:] Formal algorithm and lower bound proof; published at
+    ICLR 2026 (stat.ML, cs.LG).
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Standard online RL assumes the environment is stationary: the
+transition kernel $P(s' \mid s, a)$ does not change across episodes.
+This assumption fails in many consequential domains.
+In robotics, hardware wear changes actuator dynamics.
+In financial markets, the transition distribution over price states
+shifts with market conditions.
+In multi-agent games, opponent policies change as other agents learn.
+
+The adversarial MDP model captures worst-case non-stationarity:
+an adversary selects a potentially different transition kernel $P_k$
+at the start of every episode $k$.
+The learner observes only the trajectory, not the transition kernel.
+The goal is to minimise cumulative regret relative to the best
+fixed policy in hindsight, computed against the actual transition
+sequence.
+
+Wang, Ji, Shi, and Zou close the problem by providing an algorithm
+and a lower bound that together characterise the minimax optimal regret.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Stationary MDP algorithms} (UCBVI, EULER, etc.)\ assume
+$P_k = P$ for all $k$ and suffer linear regret when this is violated.
+
+\textbf{Prior adversarial MDP bounds} achieved regret of the form
+$\tilde{O}(\sqrt{K} + \Delta)$, where $\Delta = \sum_{k=1}^{K-1}
+\|P_{k+1} - P_k\|_1$ is the total variation in transition dynamics.
+When the adversary chooses $\Delta = \Theta(K)$---a natural choice
+against a learning algorithm---the second term dominates and
+the bound becomes vacuous (linear regret).
+
+\textbf{Differencing and sliding window methods} limit the history
+used for estimation, reducing effective $\Delta$ but discarding
+useful data and introducing a bias-variance trade-off that prior
+work could not resolve optimally.
+
+None of the prior approaches came with a matching lower bound,
+leaving open the possibility that a clever algorithm could
+outperform them. This work shows the achieved rate is tight.
+
+\section{Core Mechanism}
+
+The key innovation is a \textbf{variance-aware policy optimisation}
+procedure that separates the regret into two components:
+(1) a stochastic component due to estimation error in the
+transition kernel, and (2) an adversarial component due to the
+dynamics changing between episodes.
+
+The stochastic component is handled by standard variance-aware
+bonuses (Bernstein-type confidence intervals on value functions),
+which give $\tilde{O}(\sqrt{K})$ regret when dynamics are stationary.
+
+The adversarial component is handled by a novel tracking argument
+that bounds the cumulative mismatch between the learner's value
+estimate (based on past transitions) and the true value under
+the current transition kernel.
+This mismatch is bounded by a function of $\Delta$, and the
+algorithm's optimistic updates are calibrated to absorb this
+mismatch without accumulating excessive regret.
+
+\section{Technical Formulation}
+
+The episodic MDP has $H$ steps, $S$ states, $A$ actions, and $K$ episodes.
+At episode $k$, the adversary fixes $P_k : \mathcal{S} \times \mathcal{A} \to
+\Delta(\mathcal{S})$.
+The learner executes policy $\pi_k$ and observes trajectory
+$(s_1^k, a_1^k, \ldots, s_H^k, a_H^k)$.
+
+The \emph{variation budget} is:
+\[
+\Delta = \sum_{k=1}^{K-1}
+  \max_{s,a} \left\|P_{k+1}(\cdot \mid s,a) - P_k(\cdot \mid s,a)\right\|_1.
+\]
+
+Regret is defined against the best fixed policy $\pi^*$ in hindsight:
+\[
+\mathrm{Reg}(K) = \sum_{k=1}^K
+  \!\left[V_1^{\pi^*}(s_1^k; P_k) - V_1^{\pi_k}(s_1^k; P_k)\right],
+\]
+where $V_1^{\pi}(s; P)$ is the value of policy $\pi$ at step 1
+under transition kernel $P$.
+
+The main theorem establishes that the algorithm achieves:
+\[
+\mathbb{E}[\mathrm{Reg}(K)] = \tilde{O}\!\left(
+  \sqrt{H^3 SAK} + H^2 S A \cdot \Delta \right),
+\]
+and the lower bound proves this rate is minimax optimal:
+no algorithm can achieve $o(\sqrt{H^3 SAK} + H^2 SA \cdot \Delta)$
+in the worst case over adversary strategies.
+
+\section{Learning or Inference Procedure}
+
+The algorithm runs an extended optimistic value iteration:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Maintain empirical transition estimates $\hat{P}_k$ using all
+    observed transitions weighted by recency.
+  \item Compute optimistic $Q$-values using Bernstein bonuses on
+    the transition estimates, adding an extra term proportional to
+    the estimated dynamics variation since the last full sweep.
+  \item Execute the greedy policy under the optimistic $Q$-values.
+  \item After episode $k$, update $\hat{P}_k$ and recompute the
+    variation estimate $\hat{\Delta}_k$.
+\end{enumerate}
+
+The variation estimate $\hat{\Delta}_k$ is computed as the
+$\ell_1$ distance between successive empirical transition matrices,
+using a Freedman-type inequality to control the estimation error.
+
+\section{What the Guarantee Says}
+
+The minimax optimality result is the strongest possible:
+the algorithm is unimprovable in a worst-case sense.
+Any algorithm, no matter its design, must incur at least
+$\Omega(\sqrt{H^3 SAK} + H^2 SA \cdot \Delta)$ regret for some
+adversary strategy.
+
+The result holds for \emph{adaptive} adversaries---those whose
+choice of $P_k$ can depend on the learner's history---making
+it stronger than a bound against oblivious adversaries.
+
+The bound applies to the full-information setting where the learner
+observes the complete trajectory; the bandit-feedback variant
+(partial observation) is a harder open problem not resolved here.
+
+\section{Experimental Findings}
+
+The contribution is primarily theoretical, and the paper does not
+include simulation experiments.
+The theoretical guarantees are supported by the formal proof of
+both the upper bound (algorithm performance) and the lower bound
+(information-theoretic impossibility).
+
+The lower bound construction uses a family of adversarial MDPs
+where the transition kernel oscillates between two extremes at
+a rate calibrated to the learner's episode count,
+forcing the regret to grow at the stated rate regardless of the
+learner's strategy.
+
+\section{Ablations and Interpretation}
+
+\textbf{Dependence on $H$:}
+The $H^3$ factor in the stochastic component matches known lower
+bounds for stationary episodic MDPs, confirming that the adversarial
+nature does not make the horizon dependence worse in the dominant term.
+
+\textbf{Dependence on $\Delta$:}
+The $H^2 SA \Delta$ adversarial term is linear in the variation budget
+$\Delta$, which is tight: an adversary can force this dependence by
+changing $P_k$ maximally at each step.
+The $H^2 SA$ prefactor reflects the need to re-estimate $SA$ transition
+parameters with $H$-step value propagation.
+
+\textbf{Comparison with sliding window algorithms:}
+Sliding window algorithms achieve $\tilde{O}(\Delta^{1/3} K^{2/3})$
+regret when $\Delta$ is unknown, which can be better when $\Delta \ll K$.
+Wang et al.\ do not directly compare these rates, as the regimes
+(known vs.\ unknown $\Delta$) differ; the minimax rate requires that $\Delta$
+is at least implicitly trackable.
+
+\textbf{Extensions:}
+The techniques---variance-aware optimism plus variation tracking---are
+modular and the authors expect them to extend to function approximation
+and linear MDP settings, which they leave for future work.
+
+\section*{Reference}
+
+Yudan Wang, Kaiyi Ji, Ming Shi, Shaofeng Zou.
+\textbf{Minimax Optimal Adversarial Reinforcement Learning.}
+arXiv:2611.38536. ICLR 2026.
+\url{https://arxiv.org/abs/2611.38536}
+
+\end{document}

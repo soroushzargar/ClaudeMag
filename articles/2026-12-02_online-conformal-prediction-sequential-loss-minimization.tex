@@ -1,0 +1,288 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-02}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  conformal prediction \textbullet{}
+  sequential decision-making \textbullet{}
+  uncertainty quantification \textbullet{}
+  online learning}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Online Conformal Prediction Methods\\
+  for Sequential Loss Minimization}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Decision-Aware Online Conformal Prediction Beats Standard
+  Baselines on Four Time-Series Classification Tasks}\par\vspace{6pt}
+
+{\small\textbf{By} Tao Wang, Tony Zhou, Edgar Dobriban}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.38217 \textbullet{}
+  stat.ML \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A new method called Decision-Aware Online Conformal Prediction (DCP)
+uses loss-tailored prediction sets to make robust sequential decisions
+under a potentially miscalibrated probabilistic classifier.
+DCP adapts its coverage threshold online in a loss-aware manner,
+achieving sublinear regret against the best fixed threshold
+while maintaining sequential validity guarantees,
+and outperforms standard conformal prediction, temperature scaling,
+and naive expected-loss minimization on four time-series classification
+problems.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] A sequential decision-maker uses a possibly
+    miscalibrated classifier; standard conformal prediction provides
+    coverage but is not designed to minimise decision loss.
+  \item[Why it matters:] In consequential settings (medical, financial,
+    autonomous systems), miscalibration translates directly to costly
+    decisions; loss-aware uncertainty quantification is essential.
+  \item[Method:] Online gradient updates to a conformal threshold
+    parameter, using a loss-regularised objective; anytime-valid
+    sequential coverage is maintained throughout.
+  \item[Result:] Sublinear regret relative to the best fixed threshold;
+    favorable decision loss on four time-series benchmarks.
+  \item[Evidence:] Experiments on four time-series classification
+    datasets; comparisons with conformal prediction, temperature scaling,
+    and expected-loss minimization baselines.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Conformal prediction has emerged as a practical framework for
+attaching valid uncertainty estimates to any classifier.
+Given a calibration set and a desired coverage level $1 - \alpha$,
+conformal prediction produces a prediction set $\mathcal{C}(x)$ that
+contains the true label with probability at least $1 - \alpha$.
+This is a coverage guarantee, not a loss guarantee.
+
+In sequential decision-making, the coverage guarantee is often
+mismatched to what matters: the agent cares about minimising
+cumulative loss $\sum_t \ell(a_t, y_t)$, not about coverage per se.
+A prediction set that is marginally valid but oversized leads to
+overly conservative actions; one that is tight but miscalibrated
+leads to costly errors.
+
+Wang, Zhou, and Dobriban bridge this gap with DCP.
+The method adapts the conformal threshold $\hat{q}_t$ online at
+each time step, using a gradient step on a loss-regularised objective.
+The result is a method that is simultaneously:
+(1) sequentially valid (anytime coverage guarantee),
+(2) loss-aware (threshold adapts to minimise decision loss), and
+(3) computationally lightweight (each update is a scalar threshold update).
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Standard conformal prediction} sets the threshold once
+on a held-out calibration set and does not adapt it.
+When the classifier is miscalibrated or the data distribution drifts
+over time, the fixed threshold leads to either under-coverage (costly
+decisions from wrong predictions) or over-coverage (excessively
+conservative actions).
+
+\textbf{Temperature scaling} recalibrates the classifier's output
+probabilities but does so in a loss-agnostic way:
+it minimises the negative log-likelihood on a calibration set,
+which is a proper scoring rule but not aligned with the downstream
+decision loss.
+
+\textbf{Expected-loss minimisation} with a classifier directly picks
+the action minimising the expected loss under the predicted
+distribution.
+This can fail dramatically when the classifier is miscalibrated:
+if the classifier assigns high probability to the wrong class,
+the action is wrong with high confidence.
+Using a prediction set as a hedge provides robustness.
+
+\textbf{Online conformal prediction} (prior work) updates the
+threshold online but with a fixed target coverage level.
+When the optimal coverage level for loss minimisation differs from
+the preset target, the method is suboptimal.
+
+\section{Core Mechanism}
+
+At each time step $t$, DCP maintains a threshold $\hat{q}_t$ used
+to form the prediction set:
+\[
+\mathcal{C}_t(x_t) = \{y : s(x_t, y) \le \hat{q}_t\},
+\]
+where $s(x, y)$ is a non-conformity score (e.g., $1 - \hat{p}(y \mid x)$).
+
+The action is chosen to hedge against the prediction set:
+\[
+a_t = \arg\min_{a} \max_{y \in \mathcal{C}_t(x_t)} \ell(a, y).
+\]
+
+After observing $y_t$, the threshold is updated:
+\[
+\hat{q}_{t+1} = \hat{q}_t - \eta_t \cdot
+  \nabla_{\hat{q}} \!\left[\ell(a_t(\hat{q}), y_t) +
+  \lambda \cdot \text{coverage\_penalty}(\hat{q})\right],
+\]
+where the coverage penalty enforces the sequential validity constraint
+and $\lambda$ balances loss minimization against coverage.
+
+\section{Technical Formulation}
+
+The sequential setting has $T$ rounds.
+At round $t$:
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Context $x_t$ is revealed.
+  \item DCP forms $\mathcal{C}_t(x_t)$ using threshold $\hat{q}_t$.
+  \item Action $a_t \in \mathcal{A}$ is chosen based on $\mathcal{C}_t$.
+  \item True label $y_t$ is revealed; loss $\ell(a_t, y_t)$ is incurred.
+  \item Threshold updates: $\hat{q}_{t+1} = \hat{q}_t - \eta_t g_t$,
+    where $g_t$ is a subgradient of the per-step loss with respect
+    to $\hat{q}_t$.
+\end{enumerate}
+
+The \emph{sequential validity} condition requires that for any $T$:
+\[
+\frac{1}{T} \sum_{t=1}^T \mathbf{1}[y_t \notin \mathcal{C}_t(x_t)] \le \alpha + o(1).
+\]
+This is an anytime guarantee: it holds for all $T$, not only in expectation.
+
+The regret bound states:
+\[
+\sum_{t=1}^T \ell(a_t, y_t) - \min_{\hat{q}} \sum_{t=1}^T \ell(a_t(\hat{q}), y_t)
+= O\!\left(\sqrt{T \cdot \sigma^2}\right),
+\]
+where $\sigma^2$ bounds the variance of the per-step gradient,
+and the minimisation is over all fixed thresholds $\hat{q}$
+consistent with the coverage constraint.
+
+\section{Learning or Inference Procedure}
+
+DCP requires no retraining of the underlying classifier.
+It operates entirely through the threshold update, making it a
+post-processing method applicable to any pre-trained classifier.
+The only hyperparameters are the coverage target $\alpha$, the
+balance parameter $\lambda$, and the learning rate schedule $\eta_t$.
+All three can be set by cross-validation on a small initial segment
+of the data stream.
+
+For multi-class classification with $K$ classes:
+the prediction set $\mathcal{C}_t$ contains all classes whose
+non-conformity score is below $\hat{q}_t$.
+The worst-case action is the minimax solution over $\mathcal{C}_t$,
+which is computed in $O(K)$ time.
+The threshold update is a scalar operation ($O(1)$).
+
+\section{What the Guarantee Says}
+
+The main theorem provides two guarantees simultaneously:
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item \textbf{Sequential validity:}
+    The prediction set includes the true label in at least a
+    $(1 - \alpha)$ fraction of rounds, asymptotically and anytime.
+  \item \textbf{Sublinear regret:}
+    The cumulative decision loss exceeds the best fixed threshold
+    by at most $O(\sqrt{T})$ over $T$ rounds.
+\end{enumerate}
+
+Both guarantees hold simultaneously, without any distributional
+assumption on the data sequence or the classifier's miscalibration.
+The regret bound applies against the best \emph{fixed} threshold;
+against an adaptive comparator the problem is harder and left open.
+
+\section{Experimental Findings}
+
+Experiments cover four time-series classification benchmarks where
+powerful classifiers can be miscalibrated due to distribution shift.
+
+\textbf{Coverage:}
+DCP maintains marginal coverage at the target level $1 - \alpha$
+throughout the sequence on all four datasets, while baselines
+that do not adapt (standard conformal) can drift below the
+target under distribution shift.
+
+\textbf{Decision loss:}
+DCP achieves lower cumulative decision loss than:
+\begin{itemize}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Standard conformal prediction (fixed threshold)
+  \item Temperature scaling (fixed recalibration)
+  \item Naive expected-loss minimization (no coverage hedge)
+  \item Online conformal prediction with fixed coverage target
+\end{itemize}
+
+The improvement is largest on datasets with strong distribution shift,
+where the classifier's miscalibration is most severe.
+
+\section{Ablations and Interpretation}
+
+\textbf{Effect of $\lambda$:}
+Large $\lambda$ (strong coverage penalty) forces the threshold to
+stay near the standard conformal level, reducing loss-awareness;
+small $\lambda$ allows aggressive threshold adaptation at the cost
+of occasional coverage violations.
+The optimal $\lambda$ varies by dataset but falls in a predictable range.
+
+\textbf{Effect of learning rate:}
+Step-size schedules $\eta_t = O(1/\sqrt{t})$ achieve the theoretical
+sublinear regret bound; constant step sizes give faster initial
+adaptation at the cost of non-convergence.
+In practice, $\eta_t = O(1/\sqrt{t})$ is recommended.
+
+\textbf{Minimax action vs.\ expected action:}
+Replacing the minimax action (worst-case over $\mathcal{C}_t$) with
+the expected-loss action (average over $\mathcal{C}_t$ weighted by
+predicted probabilities) reduces robustness: on two of four datasets
+the expected-action variant incurs significantly higher loss under
+the most severe distribution shifts.
+
+\textbf{Coverage-loss trade-off:}
+The Pareto frontier between coverage and loss is traced by varying
+$\alpha$, showing DCP occupies favorable positions across the full
+frontier, while baselines are either dominated or restricted to
+the coverage-first region.
+
+\section*{Reference}
+
+Tao Wang, Tony Zhou, Edgar Dobriban.
+\textbf{Online Conformal Prediction Methods for Sequential Loss Minimization.}
+arXiv:2611.38217. arXiv preprint. 2026.
+\url{https://arxiv.org/abs/2611.38217}
+
+\end{document}

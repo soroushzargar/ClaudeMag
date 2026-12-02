@@ -1,0 +1,269 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-02}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  Plackett-Luce model \textbullet{}
+  RLHF \textbullet{}
+  Fisher information \textbullet{}
+  ranking supervision}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Beyond Group Size: The Spectral Geometry\\
+  of Plackett-Luce Supervision}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Fisher Information in Rankings Has an Exact Graph Decomposition---Exposure,
+  Not Group Size, Governs Information Content}\par\vspace{6pt}
+
+{\small\textbf{By} Anjan Goswami}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.38105 \textbullet{}
+  cs.AI, cs.LG, stat.ML \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Ranking supervision under the Plackett-Luce model carries richer structure
+than pairwise comparisons, and that structure has an exact graph-spectral
+representation.
+Goswami proves that the Fisher information matrix of a complete ranking
+decomposes into a discriminability graph (connecting candidates with
+large reward gaps) and an \emph{exposure} graph (weighting each pair
+by how often both candidates appear in the same ranking).
+Universal bounds on exposure are derived and validated across 9,696
+exact instances with no genuine violation.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] RLHF pipelines treat ranking feedback as independent
+    pairwise comparisons, discarding structure that the Plackett-Luce
+    model implies is present.
+  \item[Why it matters:] Understanding the information content of ranking
+    data is essential for optimal data collection and reward model training
+    in RLHF; ignoring exposure wastes information.
+  \item[Method:] Exact computation of the Plackett-Luce Fisher information
+    matrix, decomposed into discriminability and exposure graphs;
+    universal spectral bounds derived and numerically verified.
+  \item[Result:] The Fisher operator admits a graph representation
+    with exact two-component decomposition; exposure bounds hold
+    without violation across 9,696 test cases.
+  \item[Evidence:] 27-page paper; 6 figures, 8 tables; exact analytic
+    derivations with numerical validation.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Reinforcement learning from human feedback (RLHF) commonly gathers
+preference data in the form of rankings over groups of model outputs.
+These rankings are almost universally converted into pairwise comparisons
+before reward model training, discarding information about which candidates
+appear in the same group and in what order.
+
+Goswami argues this conversion is not information-neutral.
+Under the Plackett-Luce model---the standard probabilistic model for
+rankings---a pair of candidates contributes information only while
+both remain under consideration at the same stage of the ranking process.
+This creates \emph{exposure}: the fraction of the ranking process during
+which both candidates are observable together.
+Two candidates ranked far apart in a large group have low mutual
+exposure, while two candidates ranked adjacently have high exposure.
+
+The paper's central result is that the full Plackett-Luce Fisher
+information has a closed-form graph representation that explicitly
+encodes exposure, making the information loss from pairwise reduction
+precisely quantifiable.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Pairwise preference reduction} (Bradley-Terry model) treats
+each extracted pair $(i \succ j)$ as an independent observation.
+This ignores the exposure structure: a pair observed in the context
+of a 10-way ranking has different statistical properties than the
+same pair in a 2-way comparison, even with the same ground-truth reward.
+
+\textbf{Group-size heuristics} increase the number of candidates per
+ranking to gather more pairwise comparisons per prompt.
+Goswami's analysis shows this is a blunt instrument: adding candidates
+that are rarely observed near the target pair increases group size
+without meaningfully increasing exposure for the informative pairs.
+The correct metric is exposure, not group size.
+
+\textbf{Reward-gap graph approximations} used in some RL training
+analyses give an approximate picture of discrimination but miss
+the exposure weighting, leading to incorrect sample complexity bounds.
+
+\section{Core Mechanism}
+
+Under the Plackett-Luce model, the probability of a ranking
+$\sigma = (\sigma_1, \sigma_2, \ldots, \sigma_n)$ over $n$ candidates
+with reward parameters $\theta \in \mathbb{R}^n$ is:
+\[
+P_\theta(\sigma) = \prod_{k=1}^{n} \frac{e^{\theta_{\sigma_k}}}{\sum_{j=k}^{n} e^{\theta_{\sigma_j}}}.
+\]
+
+The key insight is that the log-likelihood gradient decomposes across
+pairs: candidate $i$ contributes to the score of candidate $j$ only
+through the terms in which both $i$ and $j$ are still ``in play''---that
+is, have not yet been selected.
+This defines the \emph{exposure} of pair $(i, j)$ under ranking $\sigma$
+as the fraction of positions where both candidates remain unranked.
+
+\section{Technical Formulation}
+
+The Fisher information matrix is:
+\[
+\mathcal{F}(\theta) = \mathbb{E}_{\sigma \sim P_\theta}\!\left[
+  \nabla_\theta \log P_\theta(\sigma)\,
+  \nabla_\theta \log P_\theta(\sigma)^\top \right].
+\]
+
+Goswami shows this admits the decomposition:
+\[
+\mathcal{F}(\theta) = \sum_{i < j} w_{ij}(\theta)\,
+  (e_i - e_j)(e_i - e_j)^\top,
+\]
+where $e_i$ is the $i$-th standard basis vector and
+$w_{ij}(\theta) = \Delta_{ij}(\theta) \cdot E_{ij}(\theta)$.
+Here $\Delta_{ij}(\theta)$ is the pairwise \emph{discriminability}---a
+function of the reward gap $|\theta_i - \theta_j|$---and
+$E_{ij}(\theta)$ is the \emph{expected exposure} of the pair.
+
+This is a Laplacian of a weighted graph $G$ where edge $(i,j)$ has weight
+$w_{ij}(\theta)$.
+The eigenvalues of $\mathcal{F}(\theta)$ are the graph's Laplacian
+eigenvalues, so spectral methods apply directly.
+
+The paper derives universal bounds:
+\[
+E_{ij}^{\min} \le E_{ij}(\theta) \le E_{ij}^{\max},
+\]
+with closed-form expressions for the extremes, and proves these hold
+for any reward parameter $\theta$.
+
+\section{Learning or Inference Procedure}
+
+The paper is analytic rather than algorithmic.
+The practical implication for RLHF data collection is a redesigned
+preference query strategy:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item Identify candidate pairs with high reward uncertainty (high
+    $\Delta_{ij}$ variance) under the current reward model.
+  \item Design ranking groups to maximise the expected exposure $E_{ij}$
+    for those high-value pairs.
+  \item Collect rankings and train the reward model using the full
+    Plackett-Luce likelihood rather than reducing to pairwise comparisons.
+\end{enumerate}
+
+The spectral bounds on $\mathcal{F}(\theta)$ can be used to certify
+that a proposed data collection design achieves a target information
+level before annotation begins.
+
+\section{What the Guarantee Says}
+
+The main theorem states that the Plackett-Luce Fisher information is
+exactly equal to the weighted graph Laplacian with weights $w_{ij}(\theta)$.
+This is not an approximation---it is an algebraic identity that holds
+for all $\theta$ and all group sizes $n$.
+
+The exposure bounds are universal: for any $\theta$, the exposure
+$E_{ij}(\theta)$ is bounded between the derived extremes.
+These bounds are tight: Goswami exhibits configurations achieving
+both the upper and lower bounds.
+
+The bounds hold without genuine violation across 9,696 exact test cases,
+providing empirical confidence in their correctness.
+
+\section{Experimental Findings}
+
+The paper's experiments are primarily numerical validations of the
+analytic bounds.
+Across 9,696 randomly sampled reward parameter vectors $\theta$ and
+group compositions:
+
+\begin{itemize}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item The decomposition $\mathcal{F}(\theta) = \sum_{i<j} w_{ij}(e_i - e_j)(e_i-e_j)^\top$
+    holds exactly (up to floating-point error) in every case.
+  \item The exposure bounds hold without violation in every case.
+  \item For fixed group size, varying the composition of the group
+    changes information content by up to $3\times$, confirming that
+    group size alone is an inadequate predictor.
+\end{itemize}
+
+Comparisons with reward-gap graph approximations show the approximation
+error can be substantial (up to 40\%) when exposure is low, motivating
+use of the exact representation.
+
+\section{Ablations and Interpretation}
+
+\textbf{Effect of group size:}
+Doubling group size from 2 to 4 increases Fisher information
+sublinearly when exposure for the target pairs is already high,
+and can be information-neutral when the added candidates are ranked
+far from the informative pairs.
+
+\textbf{Relationship to GRPO:}
+The paper explicitly notes that its results concern the Plackett-Luce
+ranking model and do not by themselves characterise scalar-reward
+objectives like GRPO's group relative policy optimisation.
+Connecting the spectral bounds to such objectives is left for future work.
+
+\textbf{Tight vs.\ loose bounds:}
+The upper exposure bound is achieved when all $n$ candidates are
+ranked adjacently, which requires knowledge of the reward gap structure
+in advance---a chicken-and-egg problem the paper acknowledges without
+resolving.
+
+\textbf{Implications for RLHF best practices:}
+The analysis suggests that pairwise comparison collection strategies
+(e.g., tournament designs) systematically underuse the information
+available from each annotation task.
+Collecting full rankings and training on the Plackett-Luce objective
+is recommended over pairwise reduction.
+
+\section*{Reference}
+
+Anjan Goswami.
+\textbf{Beyond Group Size: The Spectral Geometry of Plackett-Luce Supervision.}
+arXiv:2611.38105. arXiv preprint. 2026.
+\url{https://arxiv.org/abs/2611.38105}
+
+\end{document}

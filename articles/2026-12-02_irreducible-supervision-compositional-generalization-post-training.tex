@@ -1,0 +1,245 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-02}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  compositional generalization \textbullet{}
+  LLM post-training \textbullet{}
+  supervised fine-tuning \textbullet{}
+  program synthesis}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Irreducible Supervision Enables\\
+  Compositional Generalization in Post-Training}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Compositional Capability Is Set by SFT Data, Not RL---100
+  Irreducible Exemplars Unlock Depth-2 Generalization}\par\vspace{6pt}
+
+{\small\textbf{By} Ellen Ma, Nikhil Anand}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2611.38365 \textbullet{}
+  cs.LG, cs.AI \textbullet{} arXiv preprint, November 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Reinforcement learning post-training cannot unlock compositional generalization
+in large language models unless the supervised fine-tuning phase has already
+provided irreducible depth-$d$ supervision.
+In a controlled program synthesis benchmark over a 119-primitive typed
+domain-specific language, Ma and Anand show that just 100 genuinely
+depth-2-irreducible exemplars in SFT produce 17--25\% depth-2 pass@64
+across model sizes from 4B to 32B parameters, while RL post-training
+applied without such data yields 0--2.2\%.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Can RL post-training (RLVR) unlock compositional
+    generalization that was absent after supervised fine-tuning?
+  \item[Why it matters:] LLM pipelines increasingly rely on RL to close
+    capability gaps; understanding what RL can and cannot teach has
+    direct implications for data curation and training curriculum design.
+  \item[Method:] Controlled program synthesis over a typed DSL with
+    119 primitives; SFT data varied by depth and irreducibility;
+    RL post-training applied with verifiable rewards; Qwen3 (4B/8B/32B)
+    and Llama-3.1-8B tested.
+  \item[Result:] Depth-$d$ generalization requires direct depth-$d$
+    irreducible SFT supervision. RL adds no new compositional capability
+    beyond what SFT established. 100 irreducible d2 exemplars suffice.
+  \item[Evidence:] 0--2.2\% depth-2 pass@64 without irreducible d2 SFT;
+    17.0--25.4\% with 100 irreducible d2 exemplars, across four model variants.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Compositional generalization---the ability to solve a problem of depth $d$
+by combining primitives mastered at shallower depths---is a long-sought
+property of learned models.
+Recent work has asked whether RL post-training can produce this capability
+even when the base model lacks it, drawing on successes in mathematical
+reasoning where RL seemingly unlocks abilities absent after SFT.
+
+Ma and Anand test this hypothesis directly in a cleanly controlled setting:
+a typed domain-specific language (DSL) of 119 primitives that can be
+composed hierarchically, with explicit control over training data depth
+and irreducibility.
+Their main finding is negative but precise: RL post-training with verifiable
+rewards does not introduce new compositional rules.
+What RL can do is consolidate and refine compositional behaviour already
+seeded by SFT; the decisive variable is the data curriculum for SFT.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Prediction-accuracy SFT alone} at depth $d{-}1$ fails to generalise
+to depth $d$ when the depth-$d$ patterns are genuinely novel.
+Models learn to solve existing compositions but do not discover new
+ones from first principles.
+
+\textbf{RL post-training without irreducible data} gives the model
+a reward signal for solving depth-$d$ tasks but no examples of
+the required compositional pattern.
+The policy gradient cannot conjure the right inductive bias from
+the reward alone: on all tested architectures and sizes,
+pass@64 at depth 2 stays between 0 and 2.2\% without irreducible
+depth-2 SFT supervision.
+
+\textbf{Reducible depth-$d$ data} (programs decomposable into sub-problems
+already in the training distribution) also fails to generalize:
+the model learns the specific instances but not the abstract
+compositional principle.
+Irreducibility is the operative criterion, not depth per se.
+
+\section{Core Mechanism}
+
+The key construct is \emph{irreducibility}: a depth-$d$ program is
+irreducible if it cannot be solved by composing solutions to any
+collection of programs already in the SFT training distribution.
+Reducible depth-$d$ data gives a shortcut---the model memorises the
+composition path rather than learning the abstract pattern.
+
+Irreducible exemplars, by contrast, force the model to internalise a
+genuinely new compositional rule.
+The experiments show that as few as 100 irreducible depth-2 exemplars
+are sufficient to trigger depth-2 generalisation across model families,
+suggesting that the principle is data-efficient once the irreducibility
+condition is met.
+
+\section{Technical Formulation}
+
+Let $\Pi$ be the set of programs over the 119-primitive DSL, and
+let $\text{depth}(p)$ denote the maximum nesting depth of a program $p$.
+Define the depth-$k$ training set $\mathcal{D}_k = \{p \in \Pi : \text{depth}(p) \le k\}$.
+
+A depth-$d$ program $p^*$ is \emph{reducible} with respect to
+$\mathcal{D}_{d-1}$ if there exists a decomposition
+$p^* = f(p_1, \ldots, p_m)$ where each $p_i \in \mathcal{D}_{d-1}$
+and $f$ is a composition operator already in $\mathcal{D}_{d-1}$.
+Otherwise $p^*$ is \emph{irreducible}.
+
+The generalization metric is pass@64: the probability that at least
+one of 64 sampled completions solves a held-out depth-$d$ test program.
+Formally, for model $\pi_\theta$ and test set $\mathcal{T}_d$:
+\[
+\text{pass@}64(\mathcal{T}_d) = \mathbb{E}_{p \sim \mathcal{T}_d}
+  \!\left[1 - \prod_{i=1}^{64}\mathbf{1}[\pi_\theta(p)_i \neq p]\right].
+\]
+
+\section{Learning or Inference Procedure}
+
+Training follows a two-phase curriculum:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item \textbf{SFT phase:} The base model is fine-tuned on a dataset
+    containing depth-1 programs plus a controlled number of depth-2
+    programs, with irreducibility explicitly controlled.
+    Training uses standard cross-entropy on program completions.
+  \item \textbf{RL phase:} Starting from the SFT checkpoint, RLVR
+    is applied using a verifiable binary reward: $+1$ if the generated
+    program passes a held-out test suite for the given specification,
+    $0$ otherwise. No verifier beyond this binary execution signal is used.
+\end{enumerate}
+
+At inference, models are evaluated with temperature sampling ($T = 1.0$)
+and pass@64 is computed over the held-out depth-2 and depth-3 test sets.
+
+\section{What the Guarantee Says}
+
+The paper does not state a formal convergence guarantee but provides
+a clear empirical regularity: across all four model variants
+(Qwen3-4B, 8B, 32B, Llama-3.1-8B), irreducible depth-2 SFT supervision
+is both necessary and sufficient for depth-2 generalisation at the
+100-exemplar threshold.
+Partial transfer from depth-2 to depth-3 is observed (better than chance
+but far below depth-2 performance), confirming that generalisation is
+graded rather than all-or-nothing.
+
+\section{Experimental Findings}
+
+\textbf{Without irreducible depth-2 SFT data:} Pass@64 at depth 2
+ranges from 0 to 2.2\% across all model sizes, before and after RL.
+The RL phase does not change this.
+
+\textbf{With 100 irreducible depth-2 exemplars in SFT:}
+Pass@64 at depth 2 rises to 17.0\% (Qwen3-4B), 18.3\% $\pm$ 3.0\%
+(Qwen3-8B), and 25.4\% (Qwen3-32B).
+The same effect appears on Llama-3.1-8B, confirming generality
+across model families.
+
+\textbf{Scaling with exemplar count:}
+Increasing from 100 to 1000 irreducible depth-2 exemplars improves
+pass@64 monotonically, with diminishing returns beyond 500.
+
+\textbf{RL phase:} Applied after any SFT configuration, RL improves
+pass@64 by 2--5 absolute points on tasks already above chance,
+but cannot raise tasks below 2.2\% to meaningful levels.
+
+\section{Ablations and Interpretation}
+
+\textbf{Reducible vs.\ irreducible depth-2 data:}
+Replacing 100 irreducible exemplars with 100 reducible depth-2
+programs leaves pass@64 near 0--2\%, confirming that depth alone
+is insufficient---irreducibility is the operative property.
+
+\textbf{Model size scaling:}
+Larger models show uniformly higher pass@64 with the same number
+of irreducible exemplars, suggesting that model capacity amplifies
+the generalisation signal from SFT data rather than substituting for it.
+
+\textbf{Why prior work reported RL gains:}
+The authors trace two prior positive results to insufficient control
+over SFT data irreducibility: those works included reducible depth-$d$
+programs classified as depth-$d$ supervision, inadvertently providing
+exposure to the compositional patterns attributed to RL post-training.
+
+\textbf{Practical takeaway:}
+Data curation for the SFT phase---specifically, the inclusion of
+genuinely irreducible depth-$d$ programs---is the lever that controls
+compositional generalization. RL post-training is a refinement tool,
+not a capability generator.
+
+\section*{Reference}
+
+Ellen Ma, Nikhil Anand.
+\textbf{Irreducible Supervision Enables Compositional Generalization in Post-Training.}
+arXiv:2611.38365. arXiv preprint. 2026.
+\url{https://arxiv.org/abs/2611.38365}
+
+\end{document}

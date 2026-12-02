@@ -1,0 +1,30 @@
+ML Papers — Edition 2026-12-02
+==============================
+Five recent papers from arXiv (2611.* series, late November 2026), covering
+LLM post-training compositional generalization, ranking theory, adversarial RL,
+node-private gradient descent, and online conformal prediction.
+
+1. Irreducible Supervision Enables Compositional Generalization in Post-Training
+   Authors: Ellen Ma, Nikhil Anand
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.38365
+
+2. Beyond Group Size: The Spectral Geometry of Plackett-Luce Supervision
+   Authors: Anjan Goswami
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.38105
+
+3. Minimax Optimal Adversarial Reinforcement Learning
+   Authors: Yudan Wang, Kaiyi Ji, Ming Shi, Shaofeng Zou
+   Venue: ICLR 2026
+   URL: https://arxiv.org/abs/2611.38536
+
+4. Fully Node-Private Gradient Descent
+   Authors: Colin Bobocea, Adam Smith
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.38585
+
+5. Online Conformal Prediction Methods for Sequential Loss Minimization
+   Authors: Tao Wang, Tony Zhou, Edgar Dobriban
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2611.38217
