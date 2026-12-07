@@ -6,6 +6,8 @@ type: project
 
 pdflatex is installed at /usr/bin/pdflatex (TeX Live 2023/Debian). Always run from the articles/ directory with two passes per file.
 
+**IMPORTANT:** In cloud Linux sessions, pdflatex may not be in PATH even if previously installed. Always run `apt-get update` before attempting installation, then `apt-get install -y texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-latex-recommended`. The package lists need updating before apt can find texlive packages (confirmed 2026-12-07).
+
 pdfunite (poppler-utils) fails to install due to 404s on noble-updates. Use ghostscript (gs) to combine PDFs:
 
 ```bash

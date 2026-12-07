@@ -1,1 +1,2 @@
 - [ML News Pipeline Setup](project_pipeline_setup.md) — Sub-agents run inline; pdfunite used for merging; pypdf/PyPDF2 not installed; pdflatex TeXLive 2023 available
+- [Pipeline Toolchain](pipeline-toolchain.md) — pdflatex at /usr/bin/pdflatex; apt-get update needed first; pdfunite works; gs fallback; .tex/.pdf go in articles/; combined PDF at project root
