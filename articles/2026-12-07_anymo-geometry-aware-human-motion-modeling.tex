@@ -1,0 +1,256 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-07}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  wearable sensing \textbullet{}
+  human motion modeling \textbullet{}
+  IMU \textbullet{}
+  graph neural networks}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  AnyMo: Geometry-Aware\\
+  Setup-Agnostic Modeling of\\
+  Human Motion in the Wild}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Body-Mesh-Grounded IMU Simulation and Spatio-Temporal
+  Graph Pre-Training Enable Zero-Shot Transfer Across
+  14 Unseen Wearable Datasets}\par\vspace{6pt}
+
+{\small\textbf{By} Baiyu Chen, Zechen Li, Wilson Wongso, Lihuan Li,
+  Xiachong Lin, Hao Xue, Benjamin Tag, Flora Salim}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2605.22715 \textbullet{}
+  cs.CV, cs.LG \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+AnyMo achieves zero-shot generalisation across arbitrary wearable
+Inertial Measurement Unit (IMU) sensing configurations by grounding
+representations in body geometry rather than fixed hardware setups.
+Using a body mesh to simulate IMU signals at any body location,
+followed by spatio-temporal graph pre-training and motion-language alignment,
+AnyMo improves zero-shot human activity recognition across 14 unseen
+wearable datasets by +11.7\% accuracy, +11.6\% F1, and +22.6\% R@2,
+and cross-modal retrieval by up to +28.6\% MRR.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] IMU-based human motion models assume a fixed sensor
+    configuration; any change in body placement, orientation, device type, or
+    sampling rate requires collecting new data and retraining.
+  \item[Why it matters:] In healthcare, sports, and HCI deployments, sensor
+    setups vary enormously; a setup-agnostic model eliminates the data
+    collection barrier for new configurations.
+  \item[Method:] Simulate IMU readings at any body location using the Nymeria
+    body mesh; pre-train a spatio-temporal graph encoder with a masked
+    cross-view objective; tokenise motion and align with an LLM.
+  \item[Result:] +11.7\% accuracy, +11.6\% F1, +22.6\% R@2 on zero-shot HAR
+    across 14 datasets; +28.6\% IMU-to-text MRR retrieval; +18.8\% captioning
+    BERT-F1.
+  \item[Evidence:] NeurIPS 2026 poster; zero-shot evaluation on a large
+    cross-dataset benchmark covering diverse body placements and devices.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Wearable IMU sensors are ubiquitous: smartwatches, fitness trackers, clinical
+gait monitors, and sports-performance devices all sample accelerometers and
+gyroscopes at various body locations and sampling rates.
+A common limitation of learned models for human activity recognition (HAR)
+and motion modelling is that they are trained and evaluated with the same
+fixed sensor configuration.
+Changing even a single sensor's body location causes dramatic accuracy drops.
+
+Chen and colleagues at UNSW Sydney introduce AnyMo, which treats the
+\emph{body geometry} as the universal coordinate system.
+By simulating what any IMU would read at any location on a body mesh,
+the system learns representations that are invariant to the specific hardware
+configuration, enabling zero-shot generalisation to unseen setups.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Setup-specific models} are trained on a single IMU configuration
+and cannot handle new body placements or hardware without retraining.
+Transfer to unseen setups degrades accuracy by 20--40\% in prior benchmarks.
+
+\textbf{Sensor-agnostic interpolation} methods map sensor positions to a
+canonical skeleton via inverse kinematics but require ground-truth body pose
+to do so, which is unavailable in most deployment scenarios.
+
+\textbf{Data augmentation} with synthetic IMU positions improves robustness
+but is limited to interpolation within the training distribution of body
+placements and cannot generalise to genuinely new locations.
+
+\textbf{Foundation models for IMU} (e.g., IMU2CLIP) use contrastive
+pre-training but assume a fixed six-sensor setup (wrist, ankle, waist, etc.)
+and do not model the geometric relationship between sensors and the body.
+
+AnyMo is the first framework to simulate IMU readings from a body mesh and
+use this to pre-train setup-agnostic representations.
+
+\section{Core Mechanism}
+
+The key innovation is replacing the fixed sensor configuration with a
+\textbf{geometry-aware IMU simulation} grounded in the Nymeria body mesh model.
+For any target body location---specified as a vertex on the mesh---the
+system simulates the acceleration and angular velocity that a sensor at
+that location would experience during a motion sequence, using the mesh
+kinematics to derive the local frame.
+
+This simulation produces training data for arbitrary body placements from
+a single motion-capture dataset, breaking the dependence on hardware setup.
+The resulting representations are then pre-trained with a masked cross-view
+objective that forces the model to infer full-body motion from sparse,
+randomly masked sensor subsets---a form of setup-agnostic self-supervision.
+
+\section{Technical Formulation}
+
+Let $\mathcal{B} = (\mathcal{V}, \mathcal{E})$ be the body mesh with
+vertex set $\mathcal{V}$ and edge set $\mathcal{E}$.
+For each anatomical segment $s \in \mathcal{S}$, define the node
+$v_s \in \mathcal{V}$ as the representative vertex on segment $s$.
+An IMU at $v_s$ at time step $t$ generates a reading:
+\[
+  \mathbf{m}_s^t = \left[
+    R_{v_s}^t \bigl(\mathbf{a}_{v_s}^t - \mathbf{g}\bigr),\;
+    \boldsymbol{\omega}_{v_s}^t
+  \right] \in \mathbb{R}^6,
+\]
+where $R_{v_s}^t$ is the rotation matrix of the local frame at $v_s$
+at time $t$, $\mathbf{a}_{v_s}^t$ is the linear acceleration,
+$\mathbf{g}$ is gravity, and $\boldsymbol{\omega}_{v_s}^t$ is the
+angular velocity.
+
+The spatio-temporal graph input is:
+\[
+  \mathbf{X} \in \mathbb{R}^{|\mathcal{S}| \times T \times 6},
+\]
+where $T$ is the time window length.
+A graph neural network $f_\psi$ processes $\mathbf{X}$ over the body-graph
+topology $\mathcal{B}$, producing segment-level embeddings that capture
+both local motion and inter-segment dependencies.
+
+\section{Learning or Inference Procedure}
+
+AnyMo proceeds in four sequential stages:
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item \textbf{Geometry-aware simulation:}
+    Sample virtual IMU positions from $\mathcal{V}$ across all segments.
+    Render simulated IMU streams $\{\mathbf{m}_s^t\}$ from motion-capture
+    sequences using the mesh kinematics.
+  \item \textbf{Setup-agnostic pre-training:}
+    Pre-train $f_\psi$ on the simulated data with a masked cross-view loss:
+    randomly mask a subset of sensor nodes; task the GNN with predicting
+    the full-body motion feature from the unmasked nodes.
+  \item \textbf{Full-body tokenisation:}
+    Use $f_\psi$ to encode multi-position IMU windows into compact
+    full-body motion tokens $\mathbf{z} \in \mathbb{R}^{d}$.
+  \item \textbf{Motion-language alignment:}
+    Project $\mathbf{z}$ into the input space of a frozen LLM via a
+    lightweight adapter, then fine-tune the adapter on paired
+    (motion, text) data for downstream tasks.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+No formal generalisation bound is proved.
+The setup-agnostic pre-training implicitly performs domain randomisation
+over body placements: by training with uniformly sampled sensor positions
+from the body mesh, the model is exposed to all physically plausible
+configurations in proportion to their geometric coverage, which is a
+standard sufficient condition for zero-shot transfer in domain randomisation
+theory.
+
+\section{Experimental Findings}
+
+AnyMo is evaluated on a cross-dataset benchmark spanning 14 wearable
+HAR datasets, covering diverse activity categories, body placements,
+device types, and sampling rates.
+All evaluations are zero-shot: AnyMo is not fine-tuned on any test dataset.
+
+\textbf{Human activity recognition (HAR):}
++11.7\% average accuracy, +11.6\% F1, +22.6\% R@2 over the strongest
+prior method, IMU-CLIP.
+
+\textbf{Cross-modal retrieval:}
++15.9\% MRR for IMU-to-text, +28.6\% MRR for text-to-IMU retrieval,
+showing strong bidirectional motion-language alignment.
+
+\textbf{Zero-shot captioning:}
++18.8\% BERT-F1 improvement, indicating that the motion tokens preserve
+semantic content that the LLM can decode into accurate natural-language
+descriptions.
+
+\section{Ablations and Interpretation}
+
+\textbf{Geometry-aware simulation vs.\ fixed placement:}
+Removing geometry-aware simulation and training with the fixed six-sensor
+setup reduces zero-shot HAR accuracy by approximately 8\%,
+confirming that the simulation is the primary source of setup agnosticism.
+
+\textbf{Masked cross-view objective:}
+Ablating the masking (using a standard reconstruction objective instead)
+reduces zero-shot accuracy by approximately 4\%, showing that the
+cross-view self-supervision forces the model to learn geometry-conditioned
+rather than configuration-specific features.
+
+\textbf{Number of simulated sensor positions:}
+Pre-training with 24 body positions (all major anatomical segments)
+outperforms training with 6 positions by +6\% accuracy, with diminishing
+returns beyond 24 positions.
+
+\textbf{Downstream tasks beyond HAR:}
+The motion tokens transfer to joint angle estimation and stride length
+prediction tasks without task-specific pre-training, suggesting the
+representations encode quantitative motion properties beyond activity labels.
+
+\section*{Reference}
+
+Baiyu Chen, Zechen Li, Wilson Wongso, Lihuan Li, Xiachong Lin,
+Hao Xue, Benjamin Tag, Flora Salim.
+\textbf{AnyMo: Geometry-Aware Setup-Agnostic Modeling of Human Motion in the Wild.}
+arXiv:2605.22715. NeurIPS 2026.
+\url{https://arxiv.org/abs/2605.22715}
+
+\end{document}

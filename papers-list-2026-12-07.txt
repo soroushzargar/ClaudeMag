@@ -1,0 +1,31 @@
+ML Papers — Edition 2026-12-07
+==============================
+Five recent papers from NeurIPS 2026 (Sydney, Dec 6-13) and arXiv (2612.*
+series, early December 2026), covering spectral-progressive diffusion for
+generative models, modular memory for LLM reasoning, RL trait dynamics,
+meta-learning for multilingual alignment, and geometry-aware IMU motion modeling.
+
+1. Spectral Progressive Diffusion for Efficient Image and Video Generation
+   Authors: Howard Xiao, Brian Chao, Lior Yariv, Gordon Wetzstein
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2605.18736
+
+2. MILES: Modular Instruction Memory with Learnable Selection for Self-Improving LLM Reasoning
+   Authors: Ruilin Tong, Dong Gong
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2607.06974
+
+3. Toward a Science of RL Dynamics: Introducing Trait Selection Decomposition
+   Authors: Teun van der Weij, Lukas Schindler, Niklas Braun, Ruiqi Wu, Yifan Qi, Buck Shlegeris, Alexander Meinke
+   Venue: arXiv preprint
+   URL: https://arxiv.org/abs/2612.04323
+
+4. Meta-Learning Preferences for Multilingual LLM Alignment
+   Authors: Jiaying Lin, Seongho Son, Nam P. Tran, Long Tran-Thanh, Ilija Bogunovic, Debmalya Mandal
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2607.13315
+
+5. AnyMo: Geometry-Aware Setup-Agnostic Modeling of Human Motion in the Wild
+   Authors: Baiyu Chen, Zechen Li, Wilson Wongso, Lihuan Li, Xiachong Lin, Hao Xue, Benjamin Tag, Flora Salim
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2605.22715

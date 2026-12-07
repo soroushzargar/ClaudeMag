@@ -1,0 +1,254 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-07}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  multilingual alignment \textbullet{}
+  meta-learning \textbullet{}
+  RLHF \textbullet{}
+  low-resource languages}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Meta-Learning Preferences\\
+  for Multilingual LLM\\
+  Alignment}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  MAML-RLHF and MAML-DPO Transfer Preference Learning
+  Across Languages to Align LLMs in Low-Resource Settings
+  with Up to 28\% Win-Rate Gains}\par\vspace{6pt}
+
+{\small\textbf{By} Jiaying Lin, Seongho Son, Nam P.\ Tran, Long Tran-Thanh,
+  Ilija Bogunovic, Debmalya Mandal}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2607.13315 \textbullet{}
+  cs.CL, cs.LG \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A meta-learning framework for multilingual LLM alignment uses preference
+data from high-resource languages to rapidly adapt reward models and policies
+to low-resource languages via MAML-RLHF and MAML-DPO.
+In the extreme low-resource setting---just 100 target-language preference
+samples---the methods achieve up to 28\% win-rate improvements over
+standard multilingual alignment baselines.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Human preference data for LLM alignment is concentrated in
+    high-resource languages; low-resource languages have far fewer labelled
+    pairs, leading to under-aligned, potentially harmful models.
+  \item[Why it matters:] LLMs are deployed globally; alignment gaps in
+    under-resourced languages disproportionately affect users who already have
+    fewer NLP tools, posing safety and equity risks.
+  \item[Method:] Treat each language as a meta-learning task; MAML-RLHF
+    meta-trains the reward model, MAML-DPO meta-trains the policy directly,
+    so that few-shot adaptation in the target language yields a well-aligned
+    model.
+  \item[Result:] Up to 28\% win-rate improvement with only 100 target-language
+    preference samples; gains are robust across language families and distances.
+  \item[Evidence:] NeurIPS 2026 poster; theoretical guarantees for both RLHF
+    and DPO meta-optimisation stages; multilingual alignment benchmarks.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Standard RLHF and DPO pipelines produce well-aligned models for English and a
+handful of other high-resource languages.
+Outside this group, the absence of labelled preference data forces practitioners
+to either skip alignment for the language entirely, or apply English-language
+alignment and hope it transfers---both unsatisfactory options.
+
+Lin and colleagues from the Universities of Warwick, Edinburgh, and UCL
+frame this as a few-shot adaptation problem.
+Human annotators in high-resource languages have expressed preferences that
+encode universal norms (helpfulness, harmlessness, honesty) alongside
+language-specific ones (formality registers, cultural sensitivities).
+The meta-learning objective is to find reward models and policies that are
+easy to adapt across this structure with only a handful of target-language
+samples.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{English-only alignment} transfers poorly to morphologically distinct
+languages; win rates in target languages remain near random for culturally
+sensitive prompts.
+
+\textbf{Multilingual fine-tuning} aggregates preference data across all
+languages with equal weight.
+This improves average alignment but fails to allocate capacity proportionally,
+leaving low-resource languages underserved.
+
+\textbf{Cross-lingual transfer via translation} converts target-language
+prompts to English, aligns in English, and translates back.
+Translation errors corrupt the preference signal and are especially bad for
+languages far from English in syntax and pragmatics.
+
+\textbf{Prior meta-learning for RLHF} has targeted domain adaptation
+(task changes, not language changes) and does not provide guarantees for the
+preference-optimisation setting.
+
+\section{Core Mechanism}
+
+The meta-learning objective finds parameters that generalise well across
+languages with few adaptation steps.
+Each language $\ell$ is a task $\mathcal{T}_\ell$ with a small preference
+dataset $\mathcal{D}_\ell = \{(x_i, y_i^+, y_i^-)\}_{i=1}^{n_\ell}$,
+where $y_i^+$ is the preferred response and $y_i^-$ is the rejected response
+to prompt $x_i$.
+
+For \textbf{MAML-RLHF}, the reward model $r_\psi$ is meta-trained:
+\[
+  \min_\psi \sum_\ell \mathcal{L}_\ell\bigl(r_{\psi - \alpha \nabla \mathcal{L}_\ell(r_\psi)}\bigr),
+\]
+where $\alpha$ is the inner-loop learning rate.
+After meta-training, the reward model for the target language $\ell^*$ is
+obtained by one or a few gradient steps on $\mathcal{D}_{\ell^*}$,
+then used to supervise PPO-style policy optimisation.
+
+For \textbf{MAML-DPO}, the policy $\pi_\theta$ itself is meta-trained:
+\[
+  \min_\theta \sum_\ell \mathcal{L}_{\mathrm{DPO},\ell}
+    \bigl(\pi_{\theta - \alpha \nabla \mathcal{L}_{\mathrm{DPO},\ell}(\pi_\theta)}\bigr),
+\]
+where $\mathcal{L}_{\mathrm{DPO},\ell}$ is the DPO loss for language $\ell$.
+Target-language adaptation runs DPO on $\mathcal{D}_{\ell^*}$ from the
+meta-initialised policy.
+
+\section{Technical Formulation}
+
+The DPO loss for a single language is:
+\[
+  \mathcal{L}_{\mathrm{DPO}}(\pi_\theta) =
+  -\mathbb{E}_{(x,y^+,y^-)}\!\left[
+    \log \sigma\!\left(
+      \beta \log \frac{\pi_\theta(y^+|x)}{\pi_{\mathrm{ref}}(y^+|x)}
+      - \beta \log \frac{\pi_\theta(y^-|x)}{\pi_{\mathrm{ref}}(y^-|x)}
+    \right)
+  \right],
+\]
+where $\pi_{\mathrm{ref}}$ is the supervised fine-tuned reference model,
+$\sigma$ is the sigmoid function, and $\beta > 0$ controls the
+deviation from the reference policy.
+
+The MAML outer loop meta-trains $\theta$ so that the inner-loop-adapted
+policy $\pi_{\theta'}$ achieves low DPO loss on a held-out language.
+The authors prove that the meta-DPO objective is a consistent estimator
+of the RLHF objective under mild regularity conditions.
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item \textbf{Meta-training:} Given preference datasets for $L$ source
+    languages, run MAML (or first-order MAML for efficiency) to find
+    meta-initialised reward model weights $\psi^*$ (for MAML-RLHF)
+    or policy weights $\theta^*$ (for MAML-DPO).
+  \item \textbf{Adaptation:} Given $n_{\ell^*}$ preference samples in the
+    target language ($n_{\ell^*}$ as small as 100), run 1--5 gradient steps
+    from the meta-initialised weights.
+  \item \textbf{Deployment:} For MAML-RLHF, use the adapted reward model to
+    run PPO on target-language prompts. For MAML-DPO, deploy the adapted
+    policy directly.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+The authors provide two theoretical results:
+(1)~Meta-reward-model convergence: the MAML-RLHF objective converges to
+a reward model that achieves low cross-language preference prediction error
+at a rate proportional to $1/\sqrt{L}$, where $L$ is the number of
+source languages used in meta-training.
+(2)~Meta-policy consistency: the MAML-DPO objective is a consistent
+estimator of the target RLHF objective in the limit of large source-language
+data, under a shared preference structure assumption.
+
+The shared preference structure assumption requires that preferences across
+languages differ in a low-dimensional subspace, which is empirically supported
+by the cross-lingual robustness experiments.
+
+\section{Experimental Findings}
+
+\textbf{Extreme low-resource setting (100 preference samples):}
+MAML-RLHF achieves up to 28\% win-rate improvement over multilingual DPO
+baseline; MAML-DPO achieves up to 22\% improvement at lower compute cost.
+
+\textbf{Scaling with preference data:}
+Gains diminish as the target-language dataset grows; above $\sim$5000
+samples, MAML-RLHF and standard RLHF perform comparably, confirming that
+meta-learning primarily helps in the low-data regime.
+
+\textbf{Language family robustness:}
+Results are consistent across typologically diverse target languages
+(Swahili, Thai, Kannada, Basque) and varying distances from the source
+languages, validating the shared-structure assumption.
+
+\section{Ablations and Interpretation}
+
+\textbf{Number of inner-loop steps:}
+Using more than 5 inner-loop steps provides marginal benefit and increases
+the risk of overfitting to source-language peculiarities; 1--3 steps is
+the recommended range.
+
+\textbf{MAML-RLHF vs.\ MAML-DPO:}
+MAML-RLHF achieves higher peak performance but requires running PPO after
+adaptation; MAML-DPO is simpler and cheaper to deploy while recovering
+most of the gain.
+
+\textbf{Source language selection:}
+Counterintuitively, including linguistically distant source languages
+(e.g., mixing Sino-Tibetan with Indo-European languages) often improves
+meta-training, as it forces the meta-initialisation to capture more
+universal preference norms rather than language-family-specific surface forms.
+
+\textbf{Failure mode:}
+When target-language prompts require cultural knowledge absent from the
+source-language datasets (e.g., region-specific etiquette norms),
+the meta-initialisation provides little advantage over multilingual training.
+
+\section*{Reference}
+
+Jiaying Lin, Seongho Son, Nam P.\ Tran, Long Tran-Thanh, Ilija Bogunovic,
+Debmalya Mandal.
+\textbf{Meta-Learning Preferences for Multilingual LLM Alignment.}
+arXiv:2607.13315. NeurIPS 2026.
+\url{https://arxiv.org/abs/2607.13315}
+
+\end{document}

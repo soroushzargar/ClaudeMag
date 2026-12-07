@@ -1,0 +1,245 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-07}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  LLM reasoning \textbullet{}
+  memory-augmented inference \textbullet{}
+  self-improvement \textbullet{}
+  retrieval-augmented generation}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  MILES: Modular Instruction\\
+  Memory with Learnable\\
+  Selection for LLM Reasoning}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  External Memory of Step-Level Reasoning Modules Guides
+  Frozen LLMs to Self-Improve Without Weight Updates}\par\vspace{6pt}
+
+{\small\textbf{By} Ruilin Tong, Dong Gong}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2607.06974 \textbullet{}
+  cs.CL, cs.AI \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A system called MILES (Modular Instruction Memory with Learnable Selection)
+enables large language models to continuously improve their reasoning ability
+by accumulating reusable step-level strategies in an external memory without
+modifying the model's weights.
+On hard reasoning benchmarks, MILES achieves 74.24\% on GPQA Diamond and
+92.6\% on MATH-500, matching or surpassing prior self-improving methods
+while being compatible with any frozen pretrained LLM.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] LLMs can be improved by learning from their own reasoning
+    experience, but prior methods store whole solutions that generalise poorly,
+    or use heuristic step selection not tied to final-answer correctness.
+  \item[Why it matters:] Training-free self-improvement allows the base LLM
+    to remain unchanged, avoiding catastrophic forgetting and enabling the
+    same technique to be applied to any future model.
+  \item[Method:] Each memory unit pairs a sub-goal embedding (for retrieval)
+    with a natural-language sub-instruction; a coarse-to-fine learnable
+    selection head retrieves relevant units to guide uncertain inferences.
+  \item[Result:] GPQA Diamond 74.24\%, MATH-500 92.6\%, AIME 2024 66.67\%,
+    with accuracy--efficiency trade-offs that match or beat prior methods.
+  \item[Evidence:] NeurIPS 2026 poster; evaluated with Qwen-series base models
+    across multiple hard reasoning benchmarks.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Large language models solve complex multi-step problems by generating
+reasoning chains: sequences of intermediate steps leading to a final answer.
+A natural question is whether a model can \emph{learn from its own reasoning}
+across problems, retaining successful strategies in a reusable form without
+any gradient updates to its weights.
+
+Tong and Gong at UNSW Sydney introduce MILES, which maintains an external
+memory of modular reasoning steps and trains lightweight retrieval heads to
+select the most relevant steps for guiding future inferences.
+The key insight is that step-level retrieval---rather than whole-solution
+retrieval---gives finer-grained reuse and avoids the brittleness of
+template-based approaches.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Whole-solution memory} methods (e.g., Reflexion, ExpeL) store complete
+reasoning chains and retrieve them as exemplars.
+When a new problem has the same surface form as a stored example, retrieval
+helps; when it differs, the entire retrieved chain is irrelevant or misleading.
+
+\textbf{Heuristic step selection} methods choose steps to retain based on
+proxy signals such as chain length or token probability.
+These proxies are poorly correlated with whether a step actually helps the
+model answer correctly.
+
+\textbf{Fine-tuning-based methods} update the base model weights using rollout
+data, which requires a separate training run per problem distribution and risks
+catastrophic forgetting when the distribution shifts.
+
+MILES addresses all three: it stores steps (not full solutions), learns
+selection with accuracy feedback, and leaves the base model unchanged.
+
+\section{Core Mechanism}
+
+MILES represents each memory unit as an \textbf{asymmetric pair}:
+\begin{itemize}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item A \emph{sub-goal embedding} $e \in \mathbb{R}^d$, a dense vector
+    encoding the sub-task that the step addresses, used for retrieval.
+  \item A \emph{sub-instruction} $u$, a natural-language string describing
+    how to execute the step.
+\end{itemize}
+
+Memory grows incrementally: when the LLM solves a problem confidently and
+correctly, its reasoning chain is decomposed into sub-steps, each is embedded
+to form a sub-goal vector, and the pair $(e, u)$ is added to memory.
+
+For inference on uncertain problems, MILES retrieves the most relevant units
+through a \textbf{coarse-to-fine selection} procedure: coarse retrieval via
+embedding similarity shortlists candidates, and learned selection heads choose
+among the shortlisted units based on predicted contribution to accuracy.
+
+\section{Technical Formulation}
+
+Let $M = \{(e_j, u_j)\}_{j=1}^{|M|}$ be the current memory.
+At inference time, given a query problem with embedding $q$,
+coarse retrieval returns the top-$k$ candidates:
+\[
+  \mathcal{C}(q) = \operatornamewithlimits{argTopK}_{j} \; \cos(q, e_j).
+\]
+The selection head $h_\phi : \mathbb{R}^d \to \mathbb{R}$ assigns a score
+to each candidate, and the final set of retrieved units is:
+\[
+  \mathcal{R}(q) = \operatornamewithlimits{argTopR}_{j \in \mathcal{C}(q)} \; h_\phi(e_j \| q),
+\]
+where $\|$ denotes concatenation and $R \leq k$.
+The retrieved sub-instructions are prepended to the LLM's context as
+reasoning guidance.
+
+The selection head is trained using rollout outcomes:
+\[
+  \mathcal{L}(\phi) = -\mathbb{E}_{(q, a)} \bigl[
+    \log P_{\mathrm{LLM}}(a \mid q, \mathcal{R}(q))\bigr],
+\]
+where $a$ is the correct answer.
+Gradients flow through the selection scores but not through the LLM.
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt,leftmargin=1.2em]
+  \item For each problem in a training set, generate $N$ rollouts from
+    the frozen LLM.
+  \item \textbf{Confident samples} (majority of rollouts agree on the answer):
+    decompose the best rollout into sub-steps; embed each step; add pairs
+    to memory $M$.
+  \item \textbf{Uncertain samples} (rollouts disagree or fail): retrieve
+    guidance from memory using $\mathcal{R}(q)$; include retrieved
+    sub-instructions in the LLM's context; score selection heads based
+    on whether the guided rollout produces the correct answer.
+  \item After each batch, update $\phi$ via stochastic gradient descent on
+    $\mathcal{L}(\phi)$ using the rollout labels.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+MILES provides no formal optimality guarantee in the sense of provable regret
+bounds, but it offers two practical guarantees:
+(1)~the LLM's weights are never modified, so its behaviour on tasks not
+seen during MILES training is unchanged; and
+(2)~the selection head's loss $\mathcal{L}(\phi)$ is a proper cross-entropy
+upper bound on expected error, so its minimisation is consistent with
+improving accuracy.
+
+The asymmetry between the sub-goal embedding (used only for retrieval) and the
+sub-instruction (fed to the LLM as text) means the memory is interpretable:
+each stored unit can be read by a human and manually curated if desired.
+
+\section{Experimental Findings}
+
+\textbf{GPQA Diamond:} MILES achieves 74.24\%, surpassing prior
+self-improving memory baselines by several points at matched compute.
+
+\textbf{MATH-500:} 92.6\% accuracy, with consistent gains across algebra,
+counting, and combinatorics sub-domains.
+
+\textbf{AIME 2024:} 66.67\%, a challenging competition mathematics benchmark
+where the model benefits most from retrieved procedural sub-steps.
+
+MILES is evaluated on Qwen-series base models.
+Ablations with different base models show consistent gains, confirming that
+the framework is model-agnostic.
+
+\section{Ablations and Interpretation}
+
+\textbf{Step-level vs.\ solution-level storage:}
+Storing sub-steps instead of full solutions improves accuracy by
+approximately 3--4\% on GPQA, confirming the value of modular decomposition.
+
+\textbf{Coarse-to-fine vs.\ coarse-only retrieval:}
+Removing the learned selection heads and using embedding similarity alone
+reduces accuracy by roughly 2\%, showing the selection head adds meaningful
+discriminative power beyond surface similarity.
+
+\textbf{Memory size:}
+Performance improves monotonically as memory grows from 100 to 10,000 units,
+with diminishing returns above 5,000 units, suggesting the memory saturates
+the useful reasoning patterns in the training distribution.
+
+\textbf{Confidence threshold:}
+The boundary between confident and uncertain samples is controlled by a
+threshold on the rollout agreement rate.
+Setting the threshold too high starves memory of new units;
+setting it too low adds noisy units.
+The authors report that a threshold of 0.6 (at least 60\% of rollouts agree)
+achieves the best accuracy.
+
+\section*{Reference}
+
+Ruilin Tong, Dong Gong.
+\textbf{MILES: Modular Instruction Memory with Learnable Selection
+for Self-Improving LLM Reasoning.}
+arXiv:2607.06974. NeurIPS 2026.
+\url{https://arxiv.org/abs/2607.06974}
+
+\end{document}

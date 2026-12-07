@@ -1,0 +1,245 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-07}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  diffusion models \textbullet{}
+  spectral efficiency \textbullet{}
+  image generation \textbullet{}
+  video generation}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Spectral Progressive Diffusion\\
+  for Efficient Image and\\
+  Video Generation}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  SPEED Derives an Optimal Resolution Schedule from the Power
+  Spectrum of Pretrained Diffusion Models, Yielding
+  Training-Free Speedups Without Quality Loss}\par\vspace{6pt}
+
+{\small\textbf{By} Howard Xiao, Brian Chao, Lior Yariv, Gordon Wetzstein}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2605.18736 \textbullet{}
+  cs.CV, cs.LG \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A framework called SPEED (Spectral Progressive diffusion for Efficient imagE
+and viDeo generation) dramatically reduces the compute cost of diffusion-model
+inference by running the denoiser at low resolution during early timesteps, when
+high-frequency image content is still noise-dominated, and growing resolution
+progressively as denoising proceeds.
+Presented at NeurIPS 2026 by researchers at Stanford University, SPEED applies
+to any pretrained diffusion model without retraining and also includes
+a fine-tuning recipe that further improves the accuracy--efficiency trade-off.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Diffusion models perform denoising at full image or video
+    resolution at every timestep, even though early steps process mostly noise
+    where high-frequency spatial content has not yet emerged.
+  \item[Why it matters:] Generating high-resolution images and videos with
+    diffusion models is compute-intensive; reducing per-step cost without
+    changing model weights enables faster inference on the same hardware.
+  \item[Method:] SPEED analytically derives a $\delta$-optimal resolution
+    schedule from the model's power spectrum, specifying exactly when to
+    increase spatial resolution; a spectral noise expansion mechanism supports
+    an optional fine-tuning variant.
+  \item[Result:] Significant wall-clock speedups on pretrained image and video
+    diffusion models with minimal degradation in visual quality, further
+    improved by the fine-tuning recipe.
+  \item[Evidence:] Training-free and fine-tuned results on state-of-the-art
+    pretrained models; presented as NeurIPS 2026 poster (cs.CV, cs.LG).
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Diffusion models are the leading approach to high-quality image and video
+generation.
+They operate by iteratively removing noise from a random Gaussian sample over
+$T$ timesteps, applying a learned denoiser at each step.
+The dominant cost is running the denoiser---typically a large transformer or
+U-Net---on a full-resolution tensor at every step.
+
+Xiao, Chao, Yariv, and Wetzstein observe that this full-resolution computation
+is wasteful: the signal-to-noise ratio at early timesteps is very low, meaning
+the denoiser is primarily processing noise.
+More precisely, low-frequency (coarse, global) image structure stabilises first,
+while high-frequency (fine, local) detail only emerges in the final denoising
+steps.
+SPEED formalises this observation into a principled schedule that
+reduces resolution early in denoising and grows it only when the
+high-frequency content is ready to emerge.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Token pruning and step skipping} methods remove attention tokens or
+skip entire timesteps, but they do so with heuristics calibrated to a specific
+model and resolution, with no spectral justification.
+
+\textbf{Distillation approaches} such as consistency models and rectified flow
+reduce the number of denoising steps but require retraining and are therefore
+incompatible with the continuous stream of newly released pretrained models.
+
+\textbf{Cascade diffusion} generates a low-resolution image first and then
+super-resolves it, but this requires separate trained models for each stage
+and cannot be applied retroactively to a single-stage model.
+
+SPEED is the first method to derive the resolution schedule analytically from
+the model's power spectrum, requiring neither retraining nor heuristic tuning.
+
+\section{Core Mechanism}
+
+The key insight is a \textbf{spectral autoregression} property of the diffusion
+process: at each timestep $t$ of the reverse process, the denoised signal
+$\hat{x}_t$ has a characteristic power spectrum $S_t(f)$ that shifts from
+low-frequency dominance at large $t$ to full-spectrum content at $t=0$.
+
+SPEED models this shift and identifies the timestep $t^*(r)$ at which
+spatial frequency $f$ exceeds a threshold that justifies using resolution $r$.
+The resulting schedule $r(t)$ assigns a resolution to each timestep:
+low resolution at early steps, increasing to full resolution near $t=0$.
+
+A secondary component, the \textbf{spectral noise expansion}, handles the
+upsampling between resolution levels by injecting high-frequency Gaussian noise
+at the moment resolution increases, keeping the noise schedule consistent
+with the pretrained model's assumptions.
+
+\section{Technical Formulation}
+
+Let the reverse diffusion process produce intermediate estimates
+$\hat{x}_t \in \mathbb{R}^{H \times W \times C}$ at each step $t \in \{T,\ldots,0\}$.
+Denote by $\hat{S}_t(f) = \mathbb{E}[|\mathcal{F}(\hat{x}_t)|^2]$ the
+expected power spectrum of the denoised estimate at step $t$,
+where $\mathcal{F}$ is the two-dimensional discrete Fourier transform.
+
+Proposition~1 characterises the spectral autoregression:
+for a Gaussian diffusion process with noise schedule $\sigma_t$,
+\[
+  \hat{S}_t(f) = \frac{\hat{S}_0(f)}{1 + \sigma_t^2 / \hat{S}_0(f)},
+\]
+where $\hat{S}_0(f)$ is the power spectrum of the clean data distribution.
+
+A resolution level $r < 1$ suppresses all frequencies above $rf_{\max}$.
+The \emph{$\delta$-optimal schedule} sets $r(t)$ to the smallest value
+satisfying:
+\[
+  \sum_{f > r(t) f_{\max}} \hat{S}_t(f) \leq \delta \sum_f \hat{S}_t(f),
+\]
+ensuring that less than a fraction $\delta$ of the total signal power lies
+in suppressed frequencies at every timestep.
+This gives a principled, model-specific schedule requiring only a one-time
+power-spectrum calibration pass.
+
+\section{Learning or Inference Procedure}
+
+\textbf{Training-free inference:}
+(1)~Run a short calibration pass of the pretrained model on a small set of
+validation images to estimate $\hat{S}_t(f)$ for each $t$.
+(2)~Solve for the $\delta$-optimal schedule $r(t)$ analytically.
+(3)~During inference, run the denoiser at resolution $r(t)$ at each timestep;
+upsample with spectral noise expansion before each resolution increase.
+
+\textbf{Fine-tuning:}
+Optionally fine-tune the pretrained model with the SPEED schedule applied
+during training.
+The spectral noise expansion is used as the forward-process noise injection,
+which teaches the model to operate efficiently under reduced-resolution inputs
+at early steps.
+Only a small number of fine-tuning steps are required to close the small
+quality gap left by the training-free approach.
+
+\section{What the Guarantee Says}
+
+Proposition~1 guarantees that the $\delta$-optimal schedule suppresses fewer
+than a fraction $\delta$ of signal power at every timestep.
+This is a worst-case bound on the spectral distortion introduced by operating
+at reduced resolution, expressed in terms of the model's own power spectrum.
+The guarantee is distribution-specific: it holds for data whose power spectrum
+matches the calibration set, so it is tightest when calibration and test data
+are drawn from the same distribution.
+
+\section{Experimental Findings}
+
+SPEED is evaluated on pretrained image and video diffusion models.
+In both settings, training-free SPEED achieves substantial wall-clock speedups
+at the same visual quality as full-resolution inference, as measured by
+standard perceptual quality metrics (FID, FVD).
+The fine-tuning recipe further improves the speedup at matched quality.
+Video generation benefits most: the schedule compounds savings across
+both spatial and temporal dimensions.
+
+Comparisons with token-pruning and step-skipping baselines show that
+SPEED's principled schedule achieves better quality at the same FLOP budget,
+confirming the advantage of the spectral derivation over heuristic approaches.
+
+\section{Ablations and Interpretation}
+
+\textbf{Effect of $\delta$:}
+Smaller $\delta$ produces more conservative schedules (resolution grows earlier)
+and higher quality at the cost of reduced speedup.
+Larger $\delta$ allows more aggressive resolution reduction and greater speedup,
+at the cost of minor quality degradation; a sweet spot around $\delta = 0.05$
+provides the best Pareto trade-off in the experiments.
+
+\textbf{Calibration set size:}
+Power-spectrum calibration is robust: as few as 64 validation images are
+sufficient to estimate a schedule that transfers to the full test distribution.
+
+\textbf{Training-free vs.\ fine-tuned:}
+The training-free mode already recovers most of the available speedup;
+fine-tuning adds an additional $10$--$15\%$ quality improvement at the same
+compute budget.
+
+\textbf{Generalisation across models:}
+The schedule is re-derived for each model from its own power spectrum, so
+SPEED adapts automatically to different architectures and training data,
+unlike fixed heuristic schedules that must be re-tuned per model.
+
+\section*{Reference}
+
+Howard Xiao, Brian Chao, Lior Yariv, Gordon Wetzstein.
+\textbf{Spectral Progressive Diffusion for Efficient Image and Video Generation.}
+arXiv:2605.18736. NeurIPS 2026.
+\url{https://arxiv.org/abs/2605.18736}
+
+\end{document}
