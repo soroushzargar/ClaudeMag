@@ -1,0 +1,297 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-09}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  encoder-free multimodal models \textbullet{}
+  pixel embeddings \textbullet{}
+  unified understanding and generation \textbullet{}
+  flow matching}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Tuna-2: Pixel Embeddings\\
+  Beat Vision Encoders for\\
+  Multimodal Understanding\\
+  and Generation}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Dropping the Pretrained Vision Encoder Entirely,
+  Tuna-2 Demonstrates That a Learned Patch Projection
+  Suffices for State-of-the-Art Unified Multimodal
+  Modelling at the 7B Scale}\par\vspace{6pt}
+
+{\small\textbf{By} Zhiheng Liu et al.\ (Meta AI, University of Hong Kong, University of Waterloo)}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2604.24763 \textbullet{}
+  cs.CV, cs.LG \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A unified multimodal model from Meta AI and collaborators has demonstrated
+that the pretrained vision encoders long considered essential for high-quality
+image understanding and generation can be discarded entirely at the 7B-parameter
+scale.
+Tuna-2, presented at NeurIPS 2026, replaces SigLIP-style representation encoders
+with a single learned linear patch projection, processes interleaved image and
+text tokens through a shared transformer, and achieves state-of-the-art results
+among native unified multimodal models on a nine-benchmark understanding suite
+while remaining competitive on image generation---outperforming encoder-coupled
+predecessors on the majority of perception-intensive tasks.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Unified multimodal models that jointly handle image understanding
+    and generation have relied on pretrained vision encoders (VAE plus a contrastive
+    or captioning encoder such as SigLIP-2) to initialise visual representations,
+    adding frozen components and preventing end-to-end optimisation.
+  \item[Why it matters:] Pretrained encoders impose a fixed representational
+    bottleneck, complicate multi-stage training, and may limit fine-grained
+    perceptual accuracy at scale; removing them simplifies architecture and
+    enables gradient flow from both objectives to the visual tokeniser.
+  \item[Method:] Tuna-2 tokenises images with a learned linear patch projection
+    alone, interleaves the resulting tokens with text tokens in a shared LLM
+    (Qwen-2.5 7B), and attaches two lightweight heads: an autoregressive language
+    head for understanding and a flow-matching head for generation.
+  \item[Result:] Tuna-2 outperforms encoder-coupled variants (Tuna and Tuna-R)
+    on most image-understanding benchmarks, achieving SOTA among all 7B-scale
+    native unified multimodal models; generation quality is competitive, with
+    Tuna-R slightly ahead on GenEval and DPG-Bench.
+  \item[Evidence:] Evaluated on nine understanding benchmarks including GQA,
+    RealWorldQA, MMVet, MMMU, MMVP, and SEED-Bench2+, plus GenEval and DPG-Bench
+    for generation; ablations in Table~6 confirm the masking-based pretraining
+    scheme improves both encoder-free and encoder-coupled variants.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The race to build a single model that both understands and generates images has
+produced a cluttered landscape of hybrid architectures, most of which share one
+assumption: a pretrained vision encoder is non-negotiable.
+Contrastive encoders like CLIP and captioning encoders like SigLIP provide
+rich semantic representations that accelerate convergence and anchor the visual
+branch of the model to decades of supervised pre-training signal.
+Tuna-2 challenges this assumption directly.
+
+The paper is the third generation in the TUNA model family.
+The original Tuna (arXiv:2512.02014, presented at CVPR 2026) cascaded a VAE
+encoder and a representation encoder to produce unified visual tokens.
+Tuna-R then ablated the VAE, leaving only a contrastive-style representation
+encoder connected to the LLM decoder.
+Tuna-2 goes one step further: both encoders are removed, leaving nothing but
+a linear projection of raw image patches.
+The result is a fully native, encoder-free unified model in which every parameter,
+visual and linguistic alike, is trained end-to-end on a mixture of understanding
+and generation tasks.
+
+\section{Why Existing Approaches Fall Short}
+
+Pretrained vision encoders bring two well-known benefits: semantic alignment
+(visual features cluster meaningfully in the same space as text) and training
+stability (the encoder provides a fixed target for the connector layers,
+simplifying staged training pipelines).
+But they also introduce costs that compound at scale.
+
+First, the encoder is frozen or only lightly fine-tuned, so its feature space
+cannot adapt to the LLM's internal representation of language concepts.
+Second, staged training---pre-train the connector, then jointly fine-tune the
+LLM---adds engineering overhead and can lead to sub-optimal local minima because
+the visual and language objectives are never optimised simultaneously from raw
+pixels.
+Third, fine-grained perceptual tasks (e.g.\ counting small objects in MMVP,
+spatial reasoning in RealWorldQA) require the model to attend to low-level pixel
+statistics that contrastive encoders compress away.
+
+Encoder-free methods have been explored (e.g.\ PixelUMM, arXiv:2609.38597),
+but their generation quality lagged or they did not scale to 7B parameters.
+Tuna-2 provides the first clean demonstration that encoder-free design is not
+only competitive but superior at this scale.
+
+\section{Core Mechanism}
+
+Tuna-2 consists of three components:
+
+\textbf{Patch embedder.}
+An image $x \in \mathbb{R}^{H \times W \times 3}$ is partitioned into $N = HW/P^2$
+non-overlapping patches of size $P \times P$.
+Each patch is flattened and mapped to a $d$-dimensional embedding by a single
+linear layer with additive 2D positional encoding.
+No convolution, no normalisation, no pretrained weight is used.
+
+\textbf{Shared transformer (LLM backbone).}
+Image tokens $[v_1, \ldots, v_N]$ are prepended to text tokens $[t_1, \ldots, t_M]$
+and processed by the Qwen-2.5 7B transformer.
+Image tokens use bidirectional attention among themselves; text tokens use causal
+attention; cross-attention from text to image is causal, so each text token can
+attend to all image tokens that precede it in the sequence.
+No special adapter layers or cross-attention bridges separate the two modalities.
+
+\textbf{Dual heads.}
+A language modelling head (a tied output embedding) decodes text for understanding
+queries.
+A flow-matching head---a lightweight MLP operating on the hidden states
+corresponding to image positions---synthesises pixel values for generation queries.
+The two tasks are presented in a mixed batch and their gradients update all
+shared parameters simultaneously.
+
+\section{Technical Formulation}
+
+Let $p_i \in \mathbb{R}^{3P^2}$ denote the flattened $i$-th image patch.
+The patch embedder computes
+\begin{equation}
+  v_i = W_e\, p_i + b_e + \mathrm{pos}(i),
+  \quad W_e \in \mathbb{R}^{d \times 3P^2},
+\end{equation}
+where $\mathrm{pos}(i)$ is a learnable 2D positional embedding.
+
+The LLM processes the concatenated sequence $[v_1,\ldots,v_N,t_1,\ldots,t_M]$
+under a mixed attention mask:
+\begin{equation}
+  \mathrm{Attn}(Q,K,V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d}} + M\right)V,
+\end{equation}
+where $M_{ij} = 0$ if position $i$ is allowed to attend to position $j$ and
+$M_{ij} = -\infty$ otherwise.
+
+For generation, let $x_0 \sim \mathcal{N}(0,I)$ be Gaussian noise and $x_1$
+be a clean image in continuous pixel space.
+The flow-matching objective minimises the expected squared error between the
+predicted velocity field $v_\theta$ and the target transport direction:
+\begin{equation}
+  \mathcal{L}_{\mathrm{FM}}
+  = \mathbb{E}_{t, x_0, x_1}\!\left[\bigl\|v_\theta(x_t, t, c) - (x_1 - x_0)\bigr\|^2\right],
+\end{equation}
+where $x_t = (1-t)x_0 + t x_1$, $t \sim \mathcal{U}[0,1]$, and $c$ denotes
+the LLM context vector extracted from the hidden states of the image positions.
+
+For understanding, the autoregressive language modelling loss is
+\begin{equation}
+  \mathcal{L}_{\mathrm{LM}}
+  = -\sum_{j=1}^{M} \log p_\theta\!\left(t_j \mid t_{<j},\, v_{1:N}\right).
+\end{equation}
+
+The total training objective is a weighted sum:
+\begin{equation}
+  \mathcal{L} = \mathcal{L}_{\mathrm{LM}} + \lambda\, \mathcal{L}_{\mathrm{FM}},
+\end{equation}
+with $\lambda$ tuned per training stage.
+
+\section{Learning or Inference Procedure}
+
+Training proceeds in two stages.
+Stage~1 is a large-scale joint pretraining on web-crawled image--caption pairs
+(for the generation direction) and caption--question-answer triples (for the
+understanding direction), augmented with a masking-based feature learning scheme
+in which a fraction of image tokens are masked and the model must reconstruct
+them---this provides a dense pixel-level supervision signal that complements the
+coarse captioning objective and accelerates the emergence of fine-grained
+perceptual features.
+
+Stage~2 is supervised instruction fine-tuning on a curated set of
+multi-turn visual dialogues, grounding tasks, and high-quality text-to-image
+prompts.
+Both stages update all parameters; there is no frozen component.
+
+At inference, understanding queries are handled by standard autoregressive decoding.
+Generation queries are handled by running the flow-matching ODE solver for a fixed
+number of function evaluations (typically 20--50) over the flow head, conditioned
+on the LLM hidden states produced from the text prompt.
+
+\section{What the Guarantee Says}
+
+The paper makes no PAC-style learnability guarantees; the contribution is
+empirical.
+The implicit claim is that, given sufficient joint pretraining data and model
+capacity, the linear patch embedder combined with the LLM's self-attention can
+learn a visual representation at least as rich as that produced by a frozen
+SigLIP-style encoder---and richer for fine-grained understanding, where the
+contrastive encoder's global pooling discards spatial detail.
+The masking-based pretraining auxiliary task plays a key supporting role: without
+it, the encoder-free model converges more slowly and the advantage over Tuna-R
+is smaller (Table~6 ablation).
+
+\section{Experimental Findings}
+
+\textbf{Image understanding.}
+Across nine benchmarks---GQA, RealWorldQA, MMVet, MMMU, MMVP, SEED-Bench2+,
+and three additional VQA-style tasks---Tuna-2 outperforms both Tuna (which uses
+a full VAE plus representation encoder) and Tuna-R (representation encoder only)
+on the majority of tasks.
+The gap is largest on MMVP and RealWorldQA, which test fine-grained spatial and
+perceptual reasoning: tasks where the fixed SigLIP feature space appears to
+discard information that the LLM's native representation retains.
+Both Tuna-R and Tuna-2 establish a new state of the art among all 7B-scale native
+unified multimodal models on the combined understanding suite.
+
+\textbf{Image generation.}
+On GenEval (compositional generation) and DPG-Bench (dense-prompt generation),
+Tuna-R edges Tuna-2.
+The authors attribute this to the semantic prior injected by the representation
+encoder: a contrastive-style encoder has already learned to associate visual
+patterns with linguistic concepts, and this prior guides the flow-matching head
+toward semantically consistent generations.
+Tuna-2's generation is competitive but not dominant, suggesting that the
+encoder-free approach sacrifices some generation semantic alignment for
+understanding gains.
+
+\section{Ablations and Interpretation}
+
+Table~6 in the paper presents a $2 \times 2$ ablation over \{Tuna-R, Tuna-2\}
+crossed with \{with masking-based feature learning, without\}.
+All four cells improve understanding and generation over the original Tuna
+baseline.
+Adding the masking scheme boosts both Tuna-R and Tuna-2, confirming the scheme
+is complementary to the encoder design choice.
+Removing the encoder (Tuna-R $\to$ Tuna-2) with the masking scheme active yields
+the best understanding performance; removing the encoder without the masking
+scheme yields the worst generation quality, suggesting the masking auxiliary
+task partially compensates for the absent semantic prior.
+
+The result carries a clear practical message: the architecture simplification of
+dropping the encoder is safe and beneficial only when paired with a dense
+pixel-level pretraining signal such as the masking objective.
+Taken together, the ablation provides a principled recipe for training future
+encoder-free unified multimodal models.
+
+\section*{Reference}
+\textbf{Liu, Z.\ et al.\ ``Tuna-2: Pixel Embeddings Beat Vision Encoders for
+Multimodal Understanding and Generation.''
+NeurIPS 2026. arXiv:2604.24763.}
+
+\end{document}

@@ -1,0 +1,338 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-09}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  statistical learning theory \textbullet{}
+  fat-shattering dimension \textbullet{}
+  uniform convergence \textbullet{}
+  integral probability metrics}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Scale-Sensitive Shattering:\\
+  Learnability and Evaluability\\
+  at Optimal Scale}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  A NeurIPS 2026 Best Paper Closes a 29-Year Gap in
+  Real-Valued PAC Learning by Proving Equivalence of
+  Uniform Convergence, Learnability, and Fat-Shattering
+  Dimension at the Same Scale}\par\vspace{6pt}
+
+{\small\textbf{By} Shashaank Aiyer, Yishay Mansour, Shay Moran, Han Shao, Tom Waknine}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2605.13684 \textbullet{}
+  cs.LG, stat.ML \textbullet{} NeurIPS 2026 (Oral, Best Paper)}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A landmark result in statistical learning theory has established that
+three fundamental properties of real-valued function classes---uniform
+convergence, agnostic learnability, and finite fat-shattering
+dimension---are equivalent at precisely the same scale, closing a
+constant-factor gap that had persisted in the theory since Alon et al.'s
+seminal 1997 work.
+Recognized with a Best Paper Award at NeurIPS 2026, the result
+generalises the Fundamental Theorem of PAC Learning to real-valued
+classes without any loss in scale, and derives a sharp dichotomy for
+integral probability metrics that is tight at a factor of 3.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Real-valued PAC learning theory characterises
+    learnability via the fat-shattering dimension, but only at an
+    inflated scale: prior work proved uniform convergence at scale
+    $c\gamma$ from finite fat-shattering dimension at scale $\gamma$,
+    for some universal constant $c \geq 10$.
+  \item[Why it matters:] The scale gap made it impossible to read off
+    the exact sample complexity from the fat-shattering dimension and
+    left open whether the fundamental theorem of PAC learning holds
+    without constant-factor slack for real-valued classes.
+  \item[Method:] Direct $\ell_\infty$ covering arguments at the target
+    scale, bypassing the intermediate concentration steps that
+    introduced the factor loss in prior proofs.
+  \item[Result:] For any bounded class $\mathcal{H}$ and scale
+    $\gamma > 0$: uniform convergence at scale $\gamma$,
+    agnostic learnability at scale $\gamma/2$, and finite
+    fat-shattering dimension at every scale $\gamma' > \gamma$
+    are equivalent.
+  \item[Evidence:] Formal proofs with matching lower bounds;
+    sharp metric-entropy bounds ($O(\log^2 n)$ at $\gamma/2$,
+    $O(\log n)$ at $2\gamma$); IPM dichotomy tight at factor 3.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The Fundamental Theorem of PAC Learning is a cornerstone of machine
+learning theory. For binary classifiers it states that a hypothesis
+class $\mathcal{H}$ admits uniform convergence of empirical to true
+risk if and only if it is agnostically PAC learnable, if and only if
+it has finite VC dimension. These three properties are not merely
+related---they are logically equivalent.
+
+For real-valued functions $h\colon \mathcal{X} \to [0,1]$, the
+natural complexity measure is the \emph{fat-shattering dimension}
+$\mathrm{fat}_{\mathcal{H}}(\gamma)$ at scale $\gamma$, introduced
+by Kearns and Schapire (1994) and refined by Bartlett and Long (1995).
+An analogue of the fundamental theorem was established by Alon et al.\
+(1997), but it came with a catch: finiteness of
+$\mathrm{fat}_{\mathcal{H}}(\gamma)$ was shown to imply uniform
+convergence only at a coarser scale $c\gamma$ for some universal
+constant $c \geq 10$.
+This constant-factor slack---innocuous-sounding but theoretically
+unsatisfying---left the real-valued fundamental theorem incomplete for
+nearly three decades.
+
+Aiyer, Mansour, Moran, Shao, and Waknine now remove it entirely.
+
+\section{Why Existing Approaches Fall Short}
+
+The key difficulty is converting a combinatorial bound on how many
+points a class can \emph{shatter at scale $\gamma$} into a
+probabilistic guarantee about how well empirical averages track
+population expectations. Classic proofs proceed in two stages:
+(i) bound the metric entropy (covering number) of the class in terms
+of its fat-shattering dimension, then (ii) apply uniform-convergence
+machinery (Dudley chaining, Rademacher bounds, or McDiarmid's
+inequality) to the covering bound.
+
+Stage (ii) introduces a factor of 2 when moving from an $\ell_\infty$
+cover at scale $\epsilon$ to a uniform convergence guarantee at the
+same scale, because the covering argument double-counts the error on
+each sample. Prior proofs avoided this by working at a larger scale in
+stage (i), ending up with uniform convergence at scale $c\gamma$
+rather than $\gamma$.
+
+The root cause is a mismatch between the scale at which shattering is
+defined and the scale at which the covering bound is taken. Prior
+bounds linked $\mathrm{fat}_{\mathcal{H}}(\gamma)$ to covers at scale
+$\gamma$; to avoid the factor-2 problem in stage (ii) they then passed
+to covers at scale $\gamma/c$ for a suitable $c$, inflating the
+fat-shattering scale consulted in stage (i).
+
+\section{Core Mechanism}
+
+The paper's central technical innovation is a \emph{direct}
+construction of an $\ell_\infty$ cover of $\mathcal{H}$ at scale
+$2\gamma$ using only the assumption that
+$\mathrm{fat}_{\mathcal{H}}(\gamma')$ is finite for every
+$\gamma' > \gamma$.
+Crucially, the cover is built at scale $2\gamma$---twice the
+fat-shattering scale---which is exactly what is needed to run the
+uniform convergence machinery without further scale inflation.
+
+The construction uses a decision-tree argument. Given a sample
+$x_1, \ldots, x_n$, the algorithm grows a binary tree whose internal
+nodes are labelled by sample points $x_i$ and by a split threshold
+$\tau_i \in [0,1]$. At each leaf, all functions in $\mathcal{H}$ that
+reach that leaf agree on a $2\gamma$-net for the values at the sample
+points on the path. The depth of the tree is controlled by the
+fat-shattering dimension: a tree of depth $d$ can be built as long as
+$\mathrm{fat}_{\mathcal{H}}(\gamma)$ permits $d$-way shattering at
+scale $\gamma$.
+
+The number of leaves---and hence the size of the cover---satisfies
+$\log \mathcal{N}(\mathcal{H}, 2\gamma, n) \leq
+  O\!\left(\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot \log^2 n\right)$.
+
+\section{Technical Formulation}
+
+Let $\mathcal{H} \subseteq [0,1]^{\mathcal{X}}$ be a bounded
+real-valued class. For $\gamma > 0$ and a sample
+$S = (x_1, \ldots, x_n)$, let
+$\mathcal{N}(\mathcal{H}, \gamma, S)$ denote the $\ell_\infty$
+$\gamma$-covering number of $\mathcal{H}$ restricted to $S$.
+
+\textbf{Fat-shattering dimension.} A set $\{x_1, \ldots, x_d\} \subseteq \mathcal{X}$
+is \emph{$\gamma$-shattered} by $\mathcal{H}$ if there exist witnesses
+$r_1, \ldots, r_d \in \mathbb{R}$ such that for every
+$b \in \{0,1\}^d$ there exists $h \in \mathcal{H}$ with
+$h(x_i) \geq r_i + \gamma$ if $b_i = 1$ and
+$h(x_i) \leq r_i - \gamma$ if $b_i = 0$.
+The \emph{fat-shattering dimension} is
+\[
+  \mathrm{fat}_{\mathcal{H}}(\gamma)
+  = \sup\{d : \exists\, d\text{-point set $\gamma$-shattered by }\mathcal{H}\}.
+\]
+
+\textbf{Main Theorem (Aiyer et al., 2026).}
+The following are equivalent for any $\mathcal{H} \subseteq [0,1]^{\mathcal{X}}$
+and $\gamma > 0$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt,parsep=0pt,topsep=2pt]
+  \item $\mathcal{H}$ has \emph{uniform convergence at scale $\gamma$}:
+        $\sup_{h \in \mathcal{H}} |\hat{L}_S(h) - L(h)| \leq \gamma$
+        with high probability over $n = O(\mathrm{fat}_{\mathcal{H}}(\gamma)
+        \cdot \log^2(1/\delta)/\gamma^2)$ samples.
+  \item $\mathcal{H}$ is \emph{agnostically PAC learnable at scale $\gamma/2$}:
+        there exists a learner that outputs $\hat{h}$ with
+        $L(\hat{h}) \leq \inf_{h \in \mathcal{H}} L(h) + \gamma/2$
+        with probability $1 - \delta$ from polynomially many samples.
+  \item $\mathrm{fat}_{\mathcal{H}}(\gamma') < \infty$
+        for every $\gamma' > \gamma$.
+\end{enumerate}
+
+\textbf{Metric entropy bounds.} Under condition (3):
+\[
+  \log \mathcal{N}(\mathcal{H}, \gamma/2,\, n)
+    = O\!\left(\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot \log^2 n\right),
+\]
+and this $O(\log^2 n)$ bound is sometimes tight.
+At the coarser scale $2\gamma$,
+\[
+  \log \mathcal{N}(\mathcal{H}, 2\gamma,\, n)
+    = O\!\left(\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot \log n\right).
+\]
+
+\section{Learning or Inference Procedure}
+
+Under the equivalences above, agnostic learning at scale $\gamma/2$
+is achieved by empirical risk minimisation (ERM): given a sample $S$
+of size
+\[
+  n = O\!\left(\frac{\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot
+        \log^2(1/\delta)}{\gamma^2}\right),
+\]
+the learner returns
+$\hat{h} = \arg\min_{h \in \mathcal{H}} \hat{L}_S(h)$.
+The uniform convergence guarantee (condition 1) ensures
+$L(\hat{h}) \leq \inf_{h} L(h) + \gamma/2$ with probability
+$1 - \delta$.
+
+No special algorithm beyond ERM is required; the novelty is entirely
+in the sample-complexity bound, which no longer pays a constant-factor
+overhead in $\gamma$.
+
+For the IPM application, the estimator is the standard empirical IPM:
+given samples $P_n$ from distribution $P$ and $Q_n$ from $Q$,
+estimate $d_{\mathcal{H}}(P, Q) = \sup_{h \in \mathcal{H}}
+|\mathbb{E}_P[h] - \mathbb{E}_Q[h]|$ by its empirical analogue over
+$P_n$ and $Q_n$.
+
+\section{What the Guarantee Says}
+
+The main theorem identifies $\gamma^* = \inf\{\gamma :
+\mathrm{fat}_{\mathcal{H}}(\gamma) < \infty\}$ as the \emph{critical
+scale} of $\mathcal{H}$. The phase-transition picture is:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt,parsep=0pt,topsep=2pt]
+  \item At scale $\gamma < \gamma^*$: $\mathrm{fat}_{\mathcal{H}}(\gamma)
+        = \infty$, uniform convergence fails, the class is not learnable.
+  \item At scale $\gamma \in (\gamma^*, 2\gamma^*)$: finite fat-shattering
+        dimension; metric entropy grows as $O(\log^2 n)$; ERM achieves
+        $\gamma/2$-approximate agnostic learning.
+  \item At scale $\gamma > 2\gamma^*$: metric entropy drops to
+        $O(\log n)$, giving sharper finite-sample guarantees.
+\end{itemize}
+
+For IPMs, the guarantee is a sharp dichotomy:
+every bounded IPM $d_{\mathcal{H}}$ is either estimable
+(i.e.\ the empirical estimate converges to the true value) or
+cannot be $c$-weakly evaluated for any $c < 3$.
+Since every bounded IPM is 3-weakly evaluable, the threshold 3 is
+tight and cannot be improved.
+
+\section{Experimental Findings}
+
+The paper is entirely theoretical. The key quantitative contributions
+are formal upper and lower bounds rather than empirical benchmarks:
+
+\textbf{Upper bounds.}
+\begin{itemize}[leftmargin=*,itemsep=1pt,parsep=0pt,topsep=2pt]
+  \item Sample complexity of ERM:
+        $n = \tilde{O}(\mathrm{fat}_{\mathcal{H}}(\gamma)/\gamma^2)$
+        for agnostic learning at scale $\gamma/2$.
+  \item Metric entropy at $\gamma/2$:
+        $O(\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot \log^2 n)$.
+  \item Metric entropy at $2\gamma$:
+        $O(\mathrm{fat}_{\mathcal{H}}(\gamma) \cdot \log n)$.
+\end{itemize}
+
+\textbf{Lower bounds.}
+An explicit construction of a function class with
+$\mathrm{fat}_{\mathcal{H}}(\gamma) = d$ shows that
+$\log \mathcal{N}(\mathcal{H}, \gamma/2, n) = \Omega(d \cdot \log^2 n)$
+for certain choices of $d$ and $n$, establishing that the
+$O(\log^2 n)$ metric entropy bound is sometimes tight.
+The IPM lower bound shows that there exist IPMs for which no estimator
+achieves a $(3 - \epsilon)$-approximation with sub-linear sample
+complexity.
+
+\section{Ablations and Interpretation}
+
+\textbf{Why $\gamma/2$ and not $\gamma$?}
+The factor of 2 between the uniform-convergence scale and the
+learnability scale is unavoidable: by definition, an agnostic learner
+must compete with $\inf_{h \in \mathcal{H}} L(h)$, and bounding this
+gap requires the learner's loss to be within $\gamma/2$ of the
+empirical best, adding another $\gamma/2$ from the uniform convergence
+bound. This is a definitional artefact and not a limitation of the
+approach.
+
+\textbf{Comparison to Alon et al.\ 1997.}
+Prior proofs routed through intermediate covering bounds at scale
+$\gamma/c$ and then applied concentration inequalities, paying a
+factor $c \geq 10$ each time. The new proof routes directly to
+$2\gamma$ covers, gaining back all lost factors.
+
+\textbf{Uniform convergence is closed under aggregation.}
+A corollary of the main theorem is that if $\mathcal{H}_1$ and
+$\mathcal{H}_2$ both have uniform convergence at scale $\gamma$, then
+so does their convex hull and their mixture class. This has practical
+implications for ensemble methods: the sample complexity of an
+ensemble is controlled by the complexity of its base learners.
+
+\textbf{Connection to two-sample testing.}
+The IPM dichotomy directly implies that for any two-sample test based
+on a bounded IPM, the test is either consistent (power $\to 1$ as
+$n \to \infty$) or cannot reliably distinguish distributions whose IPM
+value is more than a factor of 3 apart. This is a sharp information-
+theoretic barrier, not a computational limitation.
+
+\section*{Reference}
+\textbf{Aiyer, S., Mansour, Y., Moran, S., Shao, H., \& Waknine, T.\
+(2026).
+Scale-Sensitive Shattering: Learnability and Evaluability at Optimal
+Scale.
+\textit{Advances in Neural Information Processing Systems 39
+(NeurIPS 2026)}.
+arXiv:2605.13684.}
+
+\end{document}

@@ -1,0 +1,341 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-09}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  reinforcement learning \textbullet{}
+  reasoning models \textbullet{}
+  post-training \textbullet{}
+  GRPO}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Nemotron-Cascade: Scaling\\
+  Cascaded Reinforcement\\
+  Learning for General-Purpose\\
+  Reasoning Models}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Domain-Wise Sequential RL Stages Let a 14-Billion-Parameter
+  Model Outperform a 671B Rival on Competitive Coding,
+  Winning NeurIPS 2026 Best Paper}\par\vspace{6pt}
+
+{\small\textbf{By} Boxin Wang, Chankyu Lee, Nayeon Lee,
+  Sheng-Chieh Lin, Wenliang Dai, Yang Chen,
+  Yangyi Chen, Zhuolin Yang, Zihan Liu,
+  Mohammad Shoeybi, Bryan Catanzaro, Wei Ping (NVIDIA)}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2512.13607 \textbullet{}
+  cs.LG, cs.CL \textbullet{} NeurIPS 2026 (Oral, Best Paper Award)}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A team at NVIDIA has shown that applying reinforcement learning to a language
+model one domain at a time---rather than mixing heterogeneous prompts
+simultaneously---produces general-purpose reasoning models whose smaller
+variants outperform a rival system more than forty times their size on
+competitive coding and instruction-following benchmarks.
+The resulting framework, Cascade RL, trains models sequentially through six
+post-training stages---alignment, instruction following, mathematics,
+competitive programming, and software engineering---and releases the
+full model family alongside the training data under an open licence.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Multi-domain RL post-training suffers from incompatible
+    gradient directions across domains that differ in response length,
+    verification latency, and reward sparsity.
+  \item[Why it matters:] Building a single model that reasons well across
+    mathematics, code, software engineering, and general instruction following
+    is a core goal of practical LLM deployment; current joint-training
+    approaches are brittle.
+  \item[Method:] Cascade RL chains six sequential GRPO stages, each dedicated
+    to one domain, so each stage only confronts a homogeneous gradient
+    landscape.
+  \item[Result:] Nemotron-Cascade-14B-Thinking beats DeepSeek-R1-0528
+    (671B) on LiveCodeBench v5 (77.5 vs.\ 74.8) and v6 (74.6 vs.\ 73.3),
+    and achieves 43.1\% on SWE-bench Verified, surpassing all models under
+    50B parameters.
+  \item[Evidence:] Evaluated on AIME 2024/2025, LiveCodeBench, SWE-bench
+    Verified, IFEval, and IOI 2025 (silver-medal performance).
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The race to build a single model that handles mathematics, code repair,
+instruction following, and open-ended conversation has exposed a
+fundamental tension in reinforcement learning post-training: domains
+differ so sharply from one another---in the length of a correct response,
+in how quickly a reward signal can be computed, and in the density of
+correct answers in the sampling distribution---that training on all
+of them simultaneously forces the optimiser to reconcile gradients
+that point in incompatible directions.
+
+NVIDIA's Cascade RL resolves this tension by decomposing the problem
+temporally rather than spatially.
+Instead of constructing a single heterogeneous training batch,
+Cascade RL trains the model fully on one domain,
+checkpoints the resulting policy, then uses that checkpoint as the
+starting point for the next domain.
+The cascade visits alignment, strict instruction following, mathematical
+reasoning, competitive programming, and software engineering in order,
+with each stage inheriting the capabilities of all prior stages.
+
+The final models in the Nemotron-Cascade family---an 8B unified model
+capable of toggling between instruct and thinking modes per turn,
+and a 14B model specialised for the thinking mode---are publicly
+released together with the training data, constituting an unusually
+open contribution for a leading industrial lab.
+
+\section{Why Existing Approaches Fall Short}
+
+The standard multi-domain RL recipe (used by DeepSeek-R1, Qwen-QwQ,
+and related systems) samples prompts uniformly across all target domains
+in every training batch.
+This approach encounters three problems at scale.
+
+First, \emph{length heterogeneity}: a correct solution to an
+AIME problem may require several thousand tokens of chain-of-thought,
+whereas a correct response to a simple instruction may be a single
+sentence.
+When both appear in the same batch, the token-level policy gradient
+is dominated by whichever domain produces longer outputs,
+biasing learning.
+
+Second, \emph{verification latency heterogeneity}: executing a code
+patch against a full test suite can take tens of seconds, while
+verifying a mathematical answer with a CAS takes milliseconds.
+Synchronising rewards across domains in a single batch stalls
+throughput.
+
+Third, \emph{gradient interference}: the optimal policy update for
+the alignment domain may partially undo the update learned from
+mathematical reasoning, and vice versa.
+Prior work has observed this as reward hacking across domains or
+as degraded performance on earlier benchmarks after a new domain
+is introduced.
+
+Cascade RL avoids all three problems by ensuring that any single
+training step sees only one domain's prompts and reward function.
+
+\section{Core Mechanism}
+
+The cascade is a chain of $K$ RL stages.
+Let $\pi_{\theta_0}$ denote the supervised fine-tuning (SFT) policy
+and $\mathcal{D}_k$ the prompt distribution for domain $k$.
+Cascade RL defines:
+\[
+  \pi_{\theta_k} = \mathrm{RL}\!\left(\pi_{\theta_{k-1}},\;
+  \mathcal{D}_k,\; r_k\right),
+  \quad k = 1, \ldots, K,
+\]
+where $r_k$ is the reward function appropriate to domain $k$ and
+$\mathrm{RL}(\cdot)$ denotes one full GRPO training run to convergence
+on that domain.
+
+The six stages in the Nemotron-Cascade-8B lineage are:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,parsep=0pt,topsep=2pt]
+  \item \textbf{SFT.} Supervised fine-tuning on a curated
+    instruction-tuning dataset, initialising the policy.
+  \item \textbf{RLHF.} Online RL using a Qwen2.5-72B-Instruct reward
+    model trained on human preference data for general conversational
+    alignment.
+  \item \textbf{IF-RL.} Instruction-following RL with a combined
+    reward integrating rule-based constraint satisfaction and normalised
+    preference scores.
+  \item \textbf{Math-RL.} RL on competition-level mathematics
+    following the AceReason-Nemotron recipe, with rule-based outcome
+    verification.
+  \item \textbf{Code-RL.} RL on competitive programming problems
+    with execution-based binary rewards.
+  \item \textbf{SWE-RL.} RL on repository-level software-engineering
+    tasks using an execution-free neural verifier (backed by
+    GPTOSS-120B where Docker is unavailable).
+\end{enumerate}
+
+A key empirical finding is that later stages do not cause catastrophic
+forgetting: a stage-by-stage ablation on LiveCodeBench-style tasks
+shows monotonically non-decreasing coding accuracy through all six
+stages (SFT 63.1\%, RLHF 72.3\%, IF-RL 72.7\%, Math-RL 72.4\%,
+Code-RL 74.8\%, SWE-RL 74.6\%), with Math-RL providing transferable
+gains even before Code-RL is applied.
+
+\section{Technical Formulation}
+
+All cascade stages use GRPO with the KL-divergence penalty removed.
+Given a question $q$, the policy $\pi_\theta$ generates a group of $G$
+responses $\{o_1, \ldots, o_G\}$, each receiving a scalar reward
+$r_i$ from the domain verifier.
+The group-normalised advantage of response $i$ is:
+\[
+  \hat{A}_i = \frac{r_i - \bar{r}}{\sigma_r},
+  \qquad
+  \bar{r} = \frac{1}{G}\sum_{j=1}^G r_j,
+  \quad
+  \sigma_r = \mathrm{std}(\{r_j\}),
+\]
+and the GRPO objective reduces to a REINFORCE loss with
+token-level averaging:
+\[
+  \mathcal{L}_{\mathrm{GRPO}}(\theta)
+  = -\mathbb{E}_{q,\,\{o_i\}}
+    \left[
+      \frac{1}{G}\sum_{i=1}^G \hat{A}_i
+      \sum_{t=1}^{|o_i|}
+      \log \pi_\theta(o_{i,t} \mid q,\, o_{i,<t})
+    \right].
+\]
+
+Strict on-policy training is enforced: a fresh group of $G$ responses
+is sampled from $\pi_\theta$ at each gradient step, with no experience
+replay.
+Reward functions are domain-specific:
+for alignment and instruction following, the reward $r_k$ is the
+output of a large trained reward model;
+for mathematics and competitive programming, $r_k$ is binary
+(correct/incorrect) determined by a rule-based verifier;
+for software engineering, $r_k$ is the output of an
+execution-free neural verifier, with GPTOSS-120B serving as a
+fallback oracle.
+
+Mixed-language outputs (code-switching) are penalised by setting the
+reward to the minimum batch reward minus $10$, an outlier treatment
+that discourages the model from generating non-English reasoning traces.
+
+\section{Learning or Inference Procedure}
+
+Training begins from Qwen3-8B-Base (for the 8B model) and
+Qwen3-14B-Base (for the 14B thinking model).
+SFT initialises the policy from base weights; subsequent stages each
+start from the previous stage's checkpoint.
+
+At inference the 8B unified model can be switched between instruct mode
+(no explicit chain-of-thought, low latency) and deep-thinking mode
+(extended reasoning trace) on a per-turn basis, controlled by a
+user-visible flag.
+The 14B model runs exclusively in thinking mode and therefore
+generates longer responses but achieves higher peak accuracy on
+reasoning tasks.
+
+Evaluation follows a standard protocol: pass@1 scores are averaged
+over 8 independent samples per question, using greedy decoding for
+instruct mode and temperature sampling for thinking mode.
+
+\section{What the Guarantee Says}
+
+The paper does not provide a formal convergence or forgetting bound.
+The empirical anti-forgetting claim rests on the observation that
+the stage-by-stage ablation shows no statistically significant
+regression on any prior-stage benchmark after a later stage is
+applied, across six stages and two model sizes.
+The authors argue that domain sequentialisation is sufficient to
+prevent gradient interference, but this claim is empirical rather
+than theoretical; the conditions under which catastrophic forgetting
+could re-emerge (e.g., with more stages or more heterogeneous domains)
+are not characterised.
+
+\section{Experimental Findings}
+
+The final models are compared against DeepSeek-R1-0528 (671B),
+the strongest publicly available reasoning model at time of submission.
+
+\smallskip
+\begin{tabular}{lrrr}
+\toprule
+\small\textbf{Benchmark}
+  & \small\textbf{8B}
+  & \small\textbf{14B}
+  & \small\textbf{R1 671B} \\
+\midrule
+AIME 2024    & 89.5 & 89.7 & 91.4 \\
+AIME 2025    & 80.1 & 83.3 & 87.5 \\
+LCBench v5   & 74.3 & \textbf{77.5} & 74.8 \\
+LCBench v6   & 71.1 & \textbf{74.6} & 73.3 \\
+SWE-bench    & 37.2 & \textbf{43.1} & 57.6 \\
+IFEval       & \textbf{90.2} & 81.9 & 84.1 \\
+\bottomrule
+\end{tabular}
+\smallskip
+
+Nemotron-Cascade-14B beats the 671B model on both LiveCodeBench
+versions and ties or exceeds it on IFEval with the 8B model.
+On SWE-bench Verified, the 14B model (43.1\%) outperforms all
+specialist models below 50B, including DeepSWE-32B (42.2\%) and
+SWE-agent-LM-32B (40.2\%), despite using a general-purpose rather
+than SWE-specialised architecture.
+In an IOI 2025 simulation the 14B thinking model achieves
+silver-medal performance, below only the largest closed-source models.
+
+\section{Ablations and Interpretation}
+
+A stage-by-stage ablation tracks five benchmarks (AIME, LiveCodeBench,
+SWE-bench, IFEval, and MT-Bench) through all six checkpoints.
+The main findings are:
+\begin{itemize}[leftmargin=*,itemsep=1pt,parsep=0pt,topsep=2pt]
+  \item \textbf{Math transfers to code.} Math-RL, applied before
+    Code-RL, raises LiveCodeBench scores even before any code-specific
+    training begins, consistent with the hypothesis that mathematical
+    reasoning improves algorithmic problem solving.
+  \item \textbf{Later stages do not regress earlier ones.} IFEval
+    scores remain stable through the Code-RL and SWE-RL stages, and
+    AIME scores do not decrease after Code-RL.
+  \item \textbf{Reward-model size matters for alignment.}
+    An ablation on the RLHF stage compares reward models of different
+    sizes; the 72B backbone yields measurably better alignment
+    scores than smaller alternatives at negligible extra cost per
+    training step (since the reward model is queried once per rollout).
+  \item \textbf{Execution-free SWE reward is competitive.}
+    Replacing the Docker-based execution reward with the
+    execution-free neural verifier loses less than one absolute
+    point on SWE-bench Verified, making the full cascade
+    reproducible without a containerised test-runner infrastructure.
+\end{itemize}
+
+\section*{Reference}
+\textbf{Wang, B., Lee, C., Lee, N., Lin, S.-C., Dai, W., Chen, Y.,
+Chen, Y., Yang, Z., Liu, Z., Shoeybi, M., Catanzaro, B.,
+\& Ping, W.\ (2025).
+Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for
+General-Purpose Reasoning Models.
+\textit{Advances in Neural Information Processing Systems 39}
+(NeurIPS 2026 Oral, Best Paper Award).
+arXiv:2512.13607.}
+
+\end{document}

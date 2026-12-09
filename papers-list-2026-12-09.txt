@@ -1,0 +1,31 @@
+ML Papers — Edition 2026-12-09
+==============================
+Five papers from NeurIPS 2026 (Sydney, Dec 6–13) spanning cascaded RL for
+general-purpose reasoning, scale-sensitive statistical learning theory,
+Riemannian geometry for neural-representation similarity, encoder-free
+multimodal generation, and progressive vision-language contrastive alignment.
+
+1. Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models
+   Authors: Boxin Wang, Chankyu Lee, Nayeon Lee, Sheng-Chieh Lin, Wenliang Dai, Yang Chen, Yangyi Chen, Zhuolin Yang, Zihan Liu, Mohammad Shoeybi, Bryan Catanzaro, Wei Ping
+   Venue: NeurIPS 2026 (Oral — Best Paper Award)
+   URL: https://arxiv.org/abs/2512.13607
+
+2. Scale-Sensitive Shattering: Learnability and Evaluability at Optimal Scale
+   Authors: Shashaank Aiyer, Yishay Mansour, Shay Moran, Han Shao, Tom Waknine
+   Venue: NeurIPS 2026 (Oral)
+   URL: https://arxiv.org/abs/2605.13684
+
+3. Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds
+   Authors: N Alex Cayco Gajic, Arthur Pellegrino
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2603.28764
+
+4. Tuna-2: Pixel Embeddings Beat Vision Encoders for Multimodal Understanding and Generation
+   Authors: Zhiheng Liu et al. (Meta AI, University of Hong Kong, University of Waterloo)
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2604.24763
+
+5. ProCLIP: Progressive Vision-Language Alignment via LLM-based Embedder
+   Authors: Xiaoxing Hu, Kaicheng Yang, Ziyang Gong, Qi Ming, Zonghao Guo, Xiang An, Ziyong Feng, Yu Tian, Xue Yang
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2510.18795

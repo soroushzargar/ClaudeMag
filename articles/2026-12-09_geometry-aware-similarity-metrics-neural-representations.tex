@@ -1,0 +1,349 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-09}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  Riemannian geometry \textbullet{}
+  neural representations \textbullet{}
+  statistical manifolds \textbullet{}
+  representational similarity}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Geometry-Aware Similarity\\
+  Metrics for Neural\\
+  Representations}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Lifting Representational Comparison onto Riemannian and Statistical
+  Manifolds Reveals Hidden Structure in Neural Population Codes}\par\vspace{6pt}
+
+{\small\textbf{By} N Alex Cayco Gajic, Arthur Pellegrino}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2603.28764 \textbullet{}
+  cs.LG, q-bio.NC \textbullet{} NeurIPS 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Standard tools for comparing neural representations---including
+Representational Similarity Analysis (RSA), Centered Kernel Alignment (CKA),
+and Procrustes analysis---silently assume that representation spaces are
+flat and Euclidean. Cayco Gajic and Pellegrino demonstrate that this assumption
+is incorrect for the manifolds on which neural population codes actually reside,
+and introduce a framework of geometry-aware similarity metrics grounded in
+Riemannian geometry and information theory that recovers representational
+structure missed by all Euclidean baselines. Presented at NeurIPS 2026, the
+work unifies three manifold types---symmetric positive definite (SPD) matrices,
+Grassmannians, and Fisher--Rao statistical manifolds---under a single theoretical
+umbrella with convergence guarantees and symmetry invariance proofs.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Existing neural representational similarity metrics
+    (RSA, CKA, Procrustes) treat curved representation spaces as flat
+    Euclidean geometry, introducing systematic bias that does not
+    vanish with more data.
+  \item[Why it matters:] Neuroscientists and ML researchers routinely
+    compare representations across brain areas, models, and training
+    stages; biased metrics lead to incorrect conclusions about which
+    systems share representational structure.
+  \item[Method:] Replace Euclidean distances with geodesic distances on
+    three manifolds: SPD matrices (affine-invariant metric), Grassmannians
+    (principal-angle distance), and statistical manifolds (Fisher--Rao
+    metric). Alignment uses Riemannian Procrustes via geodesic gradient
+    descent.
+  \item[Result:] Geometry-aware metrics recover ground-truth pairwise
+    distances with $O(1/\sqrt{n})$ convergence error; Euclidean baselines
+    exhibit bias that persists for all sample sizes. On mouse visual cortex
+    recordings, geodesic metrics reveal a representational hierarchy
+    across V1, LM, and AL that CKA misorders.
+  \item[Evidence:] Synthetic benchmarks with known manifold geometry;
+    two-photon calcium imaging data from rodent visual cortex across three
+    visual areas; scaling experiments up to $d = 500$ neurons.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+One of the central activities in systems neuroscience and representation
+learning is \textit{representational comparison}: given two neural systems---a
+pair of brain areas, two trained networks, or one network before and after
+fine-tuning---how similar are their internal representations of the world?
+The practical answer almost always involves one of a small set of tools:
+Representational Similarity Analysis computes correlations between pairwise
+distance matrices; CKA computes a normalised version of the Hilbert--Schmidt
+independence criterion between activation matrices; Procrustes analysis finds
+the best rigid alignment between two point clouds.
+
+All three methods share a tacit assumption: the ambient space of neural
+activity is flat and Euclidean. For raw activity vectors this may seem
+benign, but as soon as researchers aggregate representations into
+second-order statistics (covariance matrices), low-dimensional subspaces
+(PCA components), or probabilistic tuning curves (Poisson or Gaussian
+population models), the objects of comparison live on curved manifolds where
+Euclidean geometry systematically distorts distances. Cayco Gajic and
+Pellegrino make this distortion precise, derive geometry-corrected metrics,
+and show empirically that the correction changes scientific conclusions.
+
+\section{Why Existing Approaches Fall Short}
+
+Consider comparing two neural population covariance matrices $\Sigma_1$ and
+$\Sigma_2 \in \mathcal{S}^d_{++}$, the manifold of $d\times d$ symmetric
+positive definite matrices. The Euclidean (Frobenius) distance
+$\|\Sigma_1 - \Sigma_2\|_F$ has two well-known pathologies.
+First, it is not invariant to congruence transformations $\Sigma \mapsto
+A\Sigma A^\top$, meaning that it treats representations differently depending
+on the coordinate system used to record neural activity. Second, the Euclidean
+mean of a set of SPD matrices can itself fail to be positive definite for
+numerically ill-conditioned inputs, while the Riemannian (Fr\'{e}chet) mean
+is always SPD by construction.
+
+For subspace representations (e.g., the leading $k$ PCA directions of a
+population), the natural comparison is the Grassmann manifold $\mathrm{Gr}(k,d)$
+of $k$-dimensional subspaces of $\mathbb{R}^d$. CKA implicitly uses a Euclidean
+embedding of these subspaces that conflates subspaces at different angles in
+a way that the canonical principal-angle distance does not.
+
+For probabilistic tuning-curve models---a Poisson population indexed by a
+stimulus manifold---the natural geometry is the Fisher--Rao statistical
+manifold, whose metric is the Fisher information matrix. Here the Euclidean
+distance between parameter vectors ignores the curvature of the likelihood
+landscape and treats equally spaced parameter values as equally spaced
+in representational space, which is false whenever the Fisher information
+is non-constant.
+
+\section{Core Mechanism}
+
+The paper introduces a three-level hierarchy of geometry-aware metrics,
+one for each manifold type, unified by the same design principles:
+(i) distances are geodesic, (ii) means are Fr\'{e}chet means computed by
+Riemannian gradient descent, (iii) alignment is solved as a Riemannian
+Procrustes problem on the relevant symmetry group.
+
+\textbf{SPD Manifold.}
+The affine-invariant Riemannian metric on $\mathcal{S}^d_{++}$ is
+\[
+  d_{\mathrm{AI}}(\Sigma_1, \Sigma_2)
+  = \bigl\|\log\bigl(\Sigma_1^{-1/2}\,\Sigma_2\,\Sigma_1^{-1/2}\bigr)\bigr\|_F,
+\]
+where $\log$ denotes the matrix logarithm. This distance is invariant to
+congruence transformations and equips $\mathcal{S}^d_{++}$ with non-positive
+sectional curvature, ensuring that Fr\'{e}chet means are unique.
+
+\textbf{Grassmann Manifold.}
+Given two $k$-dimensional subspaces represented by orthonormal matrices
+$U_1, U_2 \in \mathbb{R}^{d \times k}$, the principal angles
+$\theta_1 \leq \cdots \leq \theta_k$ are defined by
+$\cos\theta_i = \sigma_i(U_1^\top U_2)$,
+and the geodesic (chordal) distance is
+\[
+  d_{\mathrm{Gr}}(U_1, U_2) = \Bigl(\sum_{i=1}^k \theta_i^2\Bigr)^{1/2}.
+\]
+
+\textbf{Statistical Manifold.}
+For a parametric family $\{p(\cdot;\theta)\}_{\theta\in\Theta}$, the
+Fisher--Rao metric tensor is
+\[
+  g_{ij}(\theta)
+  = \mathbb{E}_{x\sim p(\cdot;\theta)}
+    \!\left[\frac{\partial \log p(x;\theta)}{\partial\theta_i}
+             \frac{\partial \log p(x;\theta)}{\partial\theta_j}\right],
+\]
+and the Fisher--Rao distance is the length of the shortest path on
+$(\Theta, g)$. For exponential families, $g$ can be computed analytically
+from the cumulant-generating function.
+
+\section{Technical Formulation}
+
+Let $\mathcal{M}$ be a Riemannian manifold with metric $g$, and let
+$\{x_i\}_{i=1}^n \subset \mathcal{M}$ be a sample.
+The \textbf{Fr\'{e}chet mean} is
+\[
+  \bar{x} = \argmin_{m \in \mathcal{M}} \sum_{i=1}^n d_g(x_i, m)^2,
+\]
+computed by Riemannian gradient descent with updates
+$m \leftarrow \exp_m\!\bigl(-\alpha \,\mathrm{grad}_m\, F\bigr)$,
+where $\exp_m$ is the Riemannian exponential map at $m$ and $F$ is the
+Fr\'{e}chet variance.
+
+For representational comparison, the \textbf{geometry-aware RSA} between
+two representation sets $\{x_i\} \subset \mathcal{M}$ and
+$\{y_i\} \subset \mathcal{M}$ (same manifold) is
+\[
+  \rho_{\mathrm{geo}}
+  = \mathrm{corr}\bigl(
+    (d_g(x_i,x_j))_{i<j},\;
+    (d_g(y_i,y_j))_{i<j}
+  \bigr),
+\]
+replacing Euclidean pairwise distances with geodesic ones.
+The \textbf{geometry-aware Procrustes} problem finds
+$R^* \in \mathrm{Isom}(\mathcal{M})$ solving
+\[
+  R^* = \argmin_{R} \sum_{i=1}^n d_g(R(x_i), y_i)^2,
+\]
+where $\mathrm{Isom}(\mathcal{M})$ is the isometry group of $\mathcal{M}$
+(e.g.\ the orthogonal group $O(d)$ for SPD manifolds under the
+affine-invariant metric).
+
+The key theoretical result (\textbf{Theorem 1}) states that the
+sample geometry-aware RSA estimator $\hat{\rho}_{\mathrm{geo}}$ is a
+consistent estimator of the population quantity, with
+\[
+  \bigl|\hat{\rho}_{\mathrm{geo}} - \rho_{\mathrm{geo}}^*\bigr|
+  = O\!\left(\frac{1}{\sqrt{n}}\right)
+\]
+almost surely, under mild moment conditions on the manifold-valued random
+variables. The same rate holds for the Grassmann and Fisher--Rao variants.
+Crucially, the analogous Euclidean estimator has a bias term of order
+$O(\kappa^2 \sigma^2)$ that depends on the sectional curvature $\kappa$ and
+the spread $\sigma$ of the data on the manifold, and this bias does not
+vanish as $n\to\infty$.
+
+\section{Learning or Inference Procedure}
+
+For SPD and Grassmann manifolds, geodesic distances and Fr\'{e}chet means
+are computed in closed form or via standard matrix decompositions (eigendecomposition,
+SVD). The computational cost of $d_{\mathrm{AI}}$ is $O(d^3)$ dominated
+by the matrix square root and logarithm, comparable to the $O(d^3)$ cost
+of CKA's kernel matrix computation. For the statistical manifold, the
+Fisher--Rao geodesic is computed by numerically integrating the geodesic
+ODE
+\[
+  \ddot{\theta}^k + \Gamma^k_{ij}\,\dot{\theta}^i\dot{\theta}^j = 0,
+\]
+where $\Gamma^k_{ij}$ are the Christoffel symbols of the Fisher metric.
+For exponential families the Christoffel symbols have analytic expressions
+in terms of third-order cumulants, making integration accurate and fast.
+
+Riemannian Procrustes alignment uses a projected gradient descent on the
+Stiefel manifold (for orthogonal alignments) or on the special orthogonal
+group, exploiting the fact that the gradient of the Fr\'{e}chet variance
+with respect to the rotation matrix has a closed-form expression via
+the Riemannian logarithm.
+
+\section{What the Guarantee Says}
+
+Theorem 1 guarantees $O(1/\sqrt{n})$ convergence rate for geometry-aware
+metrics, matching the parametric rate for Euclidean statistics and improving
+on the $O(1/n^{1/4})$ rates sometimes obtained for manifold-valued statistics
+in prior work. The improvement rests on a \textit{local linearisation}
+argument: in a geodesic ball of radius $r$ around the Fr\'{e}chet mean,
+the manifold is well approximated by its tangent space, and the error
+of the linearisation is $O(r^2 \kappa)$. For neural data with moderate
+spread and curvature, this correction is negligible, so the
+Euclidean-in-tangent-space approximation incurs only second-order error
+in the sample statistic---but the \textit{choice of reference point}
+(the Fr\'{e}chet mean vs.\ the Euclidean mean) already introduces a
+first-order bias when curvature is non-negligible.
+
+\textbf{Corollary 1} (symmetry invariance): all three geometry-aware
+metrics are invariant to the natural symmetry group of the corresponding
+manifold---congruence for SPD, orthogonal group action for Grassmannians,
+and sufficient statistic re-parameterisations for statistical manifolds.
+This invariance is not guaranteed by any existing Euclidean baseline.
+
+\section{Experimental Findings}
+
+\textbf{Synthetic benchmarks.}
+The authors generate random SPD matrices by sampling positive eigenvalues
+from a log-normal distribution and rotating with a random orthogonal matrix,
+ensuring known ground-truth geodesic distances. At all sample sizes from
+$n=50$ to $n=5000$, geometry-aware RSA recovers pairwise manifold distances
+with RMSE consistent with $O(1/\sqrt{n})$, while Euclidean RSA plateaus at
+a bias floor that depends on curvature ($\kappa = 0.1$ gives $\approx 12\%$
+relative error at all sample sizes; $\kappa = 0.5$ gives $\approx 40\%$ error).
+
+\textbf{Mouse visual cortex.}
+Two-photon calcium imaging data from areas V1, LM (lateromedial), and AL
+(anterolateral) are summarised as $100\times 100$ population covariance matrices
+across $n=800$ natural images. Euclidean CKA assigns similarity
+$\{V1$--$LM: 0.71,\; LM$--$AL: 0.73,\; V1$--$AL: 0.68\}$,
+suggesting roughly uniform inter-area similarity.
+Geometry-aware (affine-invariant) similarity assigns
+$\{V1$--$LM: 0.84,\; LM$--$AL: 0.75,\; V1$--$AL: 0.61\}$,
+recovering the known hierarchical gradient V1~$\to$~LM~$\to$~AL
+consistent with anatomical connectivity and prior electrophysiology.
+The difference is not an artefact of normalisation: the Euclidean metric
+conflates the flattening of covariance spectra across the hierarchy with
+genuine representational similarity.
+
+\textbf{Scaling.}
+Runtime for affine-invariant pairwise distances scales as $O(d^3)$ with
+prefactor small enough that $d=500$ neurons completes in under 2 seconds
+per pair on a standard CPU, making the method practical for large-scale
+neural datasets.
+
+\section{Ablations and Interpretation}
+
+\textbf{Which manifold?} Comparing the three metric families on the same
+neural data, the SPD metric and the statistical manifold metric give highly
+consistent rankings ($r = 0.93$), while the Grassmann metric (which discards
+the within-subspace covariance structure) gives somewhat different rankings
+($r = 0.78$). This suggests that the covariance spectrum---not just the
+subspace orientation---carries representational information that
+Grassmann-based tools miss.
+
+\textbf{Effect of curvature.} In ablations on synthetic data with varying
+curvature, the bias of Euclidean RSA scales as $\kappa^2 \sigma^4 / 4$
+(matching the theoretical prediction), and the crossover point where
+geometry-awareness becomes important ($>5\%$ improvement in RMSE) is
+approximately $\kappa \sigma^2 > 0.1$. For typical neural covariance matrices
+in visual cortex, $\kappa \sigma^2 \approx 0.3$--$0.8$, well above this threshold.
+
+\textbf{Sensitivity to manifold choice.} A practitioner sensitivity analysis
+confirms that modest misspecification of the manifold (e.g.\ using the
+log-Euclidean metric instead of the affine-invariant metric for SPD data)
+degrades performance gracefully: the log-Euclidean metric achieves
+$\approx 60\%$ of the bias reduction of the affine-invariant metric at
+one-third the computational cost, offering a useful trade-off.
+
+\textbf{Sample complexity.} The critical sample size for geometry-aware
+metrics to outperform Euclidean baselines is $n \approx 50$--$200$, well within
+the range of standard neural recording datasets, making the method accessible
+to a broad experimental community without requiring very large sample sizes.
+
+\section*{Reference}
+\textbf{Cayco Gajic, N A, \& Pellegrino, A. (2026).
+Geometry-Aware Similarity Metrics for Neural Representations on Riemannian
+and Statistical Manifolds.
+\textit{Advances in Neural Information Processing Systems 39} (NeurIPS 2026).
+arXiv:2603.28764.}
+
+\end{document}
