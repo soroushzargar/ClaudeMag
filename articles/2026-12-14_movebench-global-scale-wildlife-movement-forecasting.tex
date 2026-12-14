@@ -1,0 +1,246 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-14}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  wildlife movement \textbullet{}
+  probabilistic forecasting \textbullet{}
+  ecological benchmark \textbullet{}
+  energy score}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  MoveBench}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  A Benchmark for Global-Scale Wildlife Movement Forecasting Reveals
+  That Architecture Matters Less Than Environmental Covariates}\par\vspace{6pt}
+
+{\small\textbf{By} Justin Kay, Sara Beery et al.}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2609.15780 \textbullet{} NeurIPS 2026 Best Paper,
+  Evaluations \& Datasets Track}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Deep learning architectures do not reliably outperform simple movement baselines
+when predicting where an animal will be in the future.
+\textit{MoveBench} is the first large-scale benchmark for probabilistic wildlife
+movement forecasting---2.6 million GPS locations from 800+ individuals
+across 110 species and 127 countries---and its central finding is that
+choice of environmental covariates explains more variance in prediction
+accuracy than model architecture.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] No standard benchmark for evaluating animal movement
+    forecasting methods across species and geographies.
+  \item[Why it matters:] Reliable movement forecasts underpin conservation
+    planning, corridor design, and collision-risk mitigation.
+  \item[Method:] Curated global GPS telemetry dataset with 160 raster
+    environmental covariates; probabilistic evaluation via energy score.
+  \item[Result:] Simpler baselines are competitive with deep learning;
+    covariate selection is the dominant factor.
+  \item[Evidence:] Systematic evaluation of 7 method families across
+    110 species and two generalization axes (temporal and individual).
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+GPS telemetry has transformed movement ecology: tags on mammals, birds, and
+marine animals now transmit billions of location fixes, enabling questions
+about migration routes, home ranges, and habitat use. Predicting future
+locations is valuable for conservation---pinpointing where animals will cross
+roads, encounter poachers, or leave protected areas---but the community
+lacks shared evaluation standards.
+
+Existing datasets are single-species, region-specific, or evaluated with
+point-prediction metrics (mean displacement error) that penalize calibrated
+uncertainty. MoveBench addresses all three gaps: a multi-species, global
+collection evaluated with the energy score, a proper scoring rule that rewards
+well-calibrated forecast distributions.
+
+The benchmark's most surprising empirical finding is that the gap between
+neural and non-neural methods is smaller than expected. Across most taxa
+and time horizons, the dominant predictor of performance is whether the
+covariate stack includes relevant environmental context---land cover type,
+migration corridors, elevation---not which model architecture is used.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Single-species datasets} (e.g., individual ungulate studies) cannot
+support claims about generalization across taxa or habitats.
+
+\textbf{Deterministic evaluation} (e.g., mean squared displacement) ignores
+calibration: a model that always predicts the centroid of the range is
+heavily penalized even if individual trajectories are genuinely unpredictable.
+
+\textbf{Ad hoc covariate choices} mean that published comparisons conflate
+covariate quality with model quality. Without a fixed covariate stack,
+it is impossible to know whether a performance improvement reflects a better
+model or better habitat data.
+
+\textbf{Temporal vs.\ individual generalization} have rarely been disentangled.
+MoveBench makes this split explicit and reveals that individual heterogeneity
+is a harder generalization challenge than temporal shift.
+
+\section{Core Mechanism}
+
+\textbf{Data curation.}
+GPS tracks from 147 published studies are harmonized to WGS84, resampled
+to regular time steps $\Delta t \in \{1, 6, 24\}$ hours, and filtered
+for minimum track length. Per-individual environmental context is
+extracted from 160 raster layers (land cover, bioclim variables, terrain,
+human footprint index, NDVI time series).
+
+\textbf{Task definition.}
+Given history $\mathbf{h}_t = (l_{t-K}, \ldots, l_t)$ and context
+$\mathbf{e}_t$, output a probability distribution $\hat{P}$ over the
+future location $l_{t+\Delta}$.
+
+\textbf{Evaluation.}
+The energy score is a strictly proper scoring rule evaluated on
+$M$-sample approximations to $\hat{P}$. All models are scored identically;
+no deterministic ``best guess'' shortcut is accepted.
+
+\section{Technical Formulation}
+
+Let $l \in \mathbb{R}^2$ denote geographic coordinates (projected to a
+local equal-area system). The energy score for prediction $\hat{P}$
+against observation $l^*$ is:
+
+\[
+\mathrm{ES}(\hat{P},\, l^*) =
+  \mathbb{E}_{X \sim \hat{P}}\!\left[\|X - l^*\|\right]
+  - \tfrac{1}{2}\,\mathbb{E}_{X, X' \sim \hat{P}}\!\left[\|X - X'\|\right].
+\]
+
+For empirical approximation with $M$ samples $\{x_m\}_{m=1}^M$:
+
+\[
+\widehat{\mathrm{ES}} =
+  \frac{1}{M}\sum_{m=1}^M \|x_m - l^*\|
+  - \frac{1}{2M^2}\sum_{m=1}^M\sum_{m'=1}^M \|x_m - x_{m'}\|.
+\]
+
+The energy score decomposes as $\mathrm{ES} = \mathrm{Spread} + \mathrm{Skill}$,
+where the spread term rewards variance in the predictive ensemble and the
+skill term penalizes deviation from the observation. A model that always
+predicts the same point is penalized by the spread term even if that
+point is accurate.
+
+Generalization is measured over two splits. For the temporal split,
+train on $t < t_{\mathrm{split}}$ within each individual, evaluate on
+$t \geq t_{\mathrm{split}}$. For the individual split:
+\[
+\mathbb{E}[\mathrm{ES}]_{\mathrm{indiv}} = \frac{1}{|I_{\mathrm{test}}|}
+  \sum_{i \in I_{\mathrm{test}}} \mathrm{ES}(\hat{P}_i, l_i^*),
+\]
+where $I_{\mathrm{test}}$ are individuals from species seen but not used
+during training.
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item Extract covariate stack from rasters at each observed location.
+  \item Split trajectories into training and evaluation segments
+    per the prescribed splits.
+  \item Train or fit each method family (walk, bridge, regression,
+    gradient-boosted trees, LSTM, Transformer, neural diffusion).
+  \item At evaluation, generate $M=100$ samples from each model's
+    predictive distribution.
+  \item Compute $\widehat{\mathrm{ES}}$ per individual per horizon;
+    aggregate by species and covariate group.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+The energy score is a \textbf{proper scoring rule}: $\mathbb{E}[\mathrm{ES}(\hat{P}, l^*)]$
+is minimized if and only if $\hat{P} = P^*$, the true conditional distribution.
+Any model that improves energy score has either improved calibration,
+improved sharpness, or both---there is no score-gaming strategy.
+
+The benchmark protocol's main guarantee is empirical reproducibility: all
+data, splits, covariates, and evaluation code are publicly released, so
+future methods are evaluated under identical conditions.
+
+\section{Experimental Findings}
+
+Seven method families evaluated across 110 species and two generalization
+splits:
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Random walk} and \textbf{Brownian bridge} baselines are
+    competitive with neural architectures on most species at short horizons.
+  \item \textbf{Gradient-boosted trees with covariates} outperform
+    all neural methods on 60\% of species at the 24-hour horizon.
+  \item All methods show significantly worse performance on the
+    individual-generalization split than the temporal split, with
+    energy score degrading by 15--40\% across method families.
+  \item Adding migration-corridor and NDVI covariates improves performance
+    more than switching from linear regression to Transformer.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Covariate ablations:} Removing any single high-impact covariate
+(land cover, NDVI, human footprint) hurts performance more than halving
+training data, confirming that covariate quality is the bottleneck.
+
+\textbf{Horizon sensitivity:} Neural architectures gain relative to
+baselines at longer horizons ($\Delta t = 24$h vs.\ $\Delta t = 1$h),
+suggesting that nonlinear habitat-behavior interactions matter more over
+longer time scales.
+
+\textbf{Sample size:} Performance saturates at $\approx200$ individual
+tracks per species; more data provides diminishing returns, implying
+individual heterogeneity is the fundamental constraint.
+
+\textbf{Energy score vs.\ MSE:} Rankings shift meaningfully when switching
+from MSE to energy score: models that hedge by predicting wide distributions
+are rewarded by ES but penalized by MSE.
+
+\section*{Reference}
+
+Justin Kay, Sara Beery et al.
+\textbf{MoveBench: A Benchmark for Global-Scale Wildlife Movement Forecasting}.
+arXiv:2609.15780, NeurIPS 2026 Best Paper (Evaluations \& Datasets Track).
+\url{https://arxiv.org/abs/2609.15780}
+
+\end{document}

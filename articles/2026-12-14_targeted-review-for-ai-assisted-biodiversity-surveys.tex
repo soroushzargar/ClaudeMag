@@ -1,0 +1,245 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-14}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  occupancy modeling \textbullet{}
+  active learning \textbullet{}
+  biodiversity monitoring \textbullet{}
+  Bayesian experimental design}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Targeted Review for AI-Assisted Biodiversity Surveys}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Active Continuous-Score Occupancy Modeling Cuts Expert
+  Review from 217 Hours to 10 Hours Per Species}\par\vspace{6pt}
+
+{\small\textbf{By} Timm Haucke, Lauren Harrell, Justin Kay,
+  Mary K Clapp \& Sara Beery}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2609.25657 \textbullet{} NeurIPS 2026 Best Paper}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Expert review time for wildlife monitoring can be cut by an order of magnitude
+without sacrificing the accuracy of ecological conclusions.
+\textit{ACORN} (Active Continuous-Score Occupancy Modeling) combines a
+probabilistic occupancy model that ingests raw ML classifier scores with an
+information-theoretic active review policy---selecting which records to dispatch
+to experts based on their expected information gain about species
+occupancy---and a principled stopping rule that halts review when marginal
+returns vanish.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] ML classifiers on passive-sensor data introduce errors
+    that bias downstream ecological estimates; random expert review is
+    prohibitively expensive for large surveys.
+  \item[Why it matters:] Biodiversity monitoring at scale depends on
+    cost-effective fusion of automated classification and targeted
+    human validation.
+  \item[Method:] ACORN uses Bayesian experimental design to rank
+    unlabeled records by expected information gain about occupancy
+    parameters, updating the occupancy posterior as reviews arrive.
+  \item[Result:] Reduces expert review 5--20$\times$ across species
+    while recovering oracle-quality occupancy estimates.
+  \item[Evidence:] Evaluated on camera-trap and passive acoustic
+    datasets; in one acoustic case, review drops from 217 to 10 hours
+    per species.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Passive sensors---camera traps and acoustic recorders---now generate more
+ecological data than domain experts can review. Machine learning classifiers
+process this data at scale, but their errors are not random: systematic
+misclassifications can bias species occupancy estimates used for conservation
+policy decisions.
+
+Standard occupancy models assume detections are binary and accurate. Standard
+quality-control schemes review a random subset. Neither is well-suited to the
+modern pipeline, where classifiers produce continuous confidence scores and
+the budget for expert annotation is tightly constrained.
+
+ACORN addresses both deficiencies in a unified framework. Its occupancy model
+directly incorporates continuous scores via a likelihood model that accounts
+for classifier calibration. Its review policy is a greedy Bayesian experimental
+design algorithm that asks: ``which record, if labeled by an expert, would most
+reduce our uncertainty about species occupancy?'' The resulting system
+converges to oracle-level conclusions with a fraction of the labels.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Threshold-based binary occupancy models} discard the information in
+continuous classifier scores and are sensitive to threshold choice, which
+varies across species, habitats, and seasons.
+
+\textbf{Random review} is statistically unbiased but sample-inefficient.
+Hard-to-detect species---precisely those of conservation concern---require
+many samples to estimate occupancy reliably.
+
+\textbf{Review-highest-score-first} selects the records where the classifier
+is most confident. This concentrates reviews on easy cases, leaving the
+informative ambiguous detections unreviewed.
+
+\textbf{Continuous-score occupancy models without active selection} exist but
+make no provision for which records to annotate or when to stop, leaving the
+review schedule as an unsolved practical problem.
+
+\section{Core Mechanism}
+
+\textbf{Continuous-score occupancy model.}
+Let $p_i \in [0,1]$ be the classifier score for record $i$, $y_i \in \{0,1\}$
+its true label, and $z_j \in \{0,1\}$ the latent occupancy state of site $j$.
+ACORN models the emission $p(p_i \mid y_i, \theta)$ with a Beta distribution
+parameterized by $\theta$, separately calibrated for positive ($y_i=1$) and
+negative ($y_i=0$) records. This separates the ecological parameter $\psi$
+(site occupancy probability) from the classifier's error characterization
+$\theta$.
+
+\textbf{Active review policy.}
+Let $\mathcal{R}$ be the current reviewed set. ACORN scores each unlabeled
+record $i$ by its expected information gain (IG) about the occupancy
+parameters $\psi$, selects the highest-scoring record, dispatches it for
+expert review, updates the posterior $p(\psi \mid \mathcal{R})$, and repeats.
+
+\textbf{Stopping criterion.}
+Review halts when $\max_i \mathrm{IG}(i)$ falls below a threshold
+$\epsilon$, ensuring the remaining records are collectively uninformative.
+
+\section{Technical Formulation}
+
+The ACORN occupancy likelihood for site $j$ with records $\mathcal{I}_j$ is:
+\[
+p(\mathbf{p}_{\mathcal{I}_j} \mid \psi_j, \theta)
+= \sum_{z_j \in \{0,1\}} p(z_j \mid \psi_j)
+  \prod_{i \in \mathcal{I}_j} p(p_i \mid z_j, \theta).
+\]
+
+Scores $p_i$ are modeled with Beta likelihoods:
+\[
+p(p_i \mid y_i, \theta) =
+  \mathrm{Beta}(p_i;\, \alpha_{y_i},\, \beta_{y_i}), \quad \theta = \{(\alpha_0,\beta_0), (\alpha_1,\beta_1)\}.
+\]
+
+The expected information gain for reviewing record $i$ is:
+\[
+\mathrm{IG}(i) = H[\psi \mid \mathcal{R}]
+  - \mathbb{E}_{y_i \mid \mathcal{R}}\!\left[H[\psi \mid \mathcal{R}\cup\{(i,y_i)\}]\right],
+\]
+where $H[\psi \mid \mathcal{R}] = -\int p(\psi\mid\mathcal{R})\log p(\psi\mid\mathcal{R})\,d\psi$ is the
+posterior entropy. Expectations over $y_i$ are taken under the current
+predictive distribution $p(y_i = 1 \mid \mathcal{R}) = \int \psi_j \, p(\psi\mid\mathcal{R})\,d\psi$.
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item Initialize posterior $p(\psi, \theta)$ from prior and all unlabeled
+    scores $\{p_i\}$ via variational inference or MCMC.
+  \item Compute $\mathrm{IG}(i)$ for each unlabeled record under the
+    current posterior.
+  \item Select $i^* = \arg\max_i \mathrm{IG}(i)$; dispatch to expert.
+  \item Receive label $y_{i^*}$; update posterior by conditioning on
+    $(i^*, y_{i^*})$.
+  \item Check stopping criterion: if $\max_i \mathrm{IG}(i) < \epsilon$, halt;
+    else go to Step~2.
+  \item Report posterior mean occupancy $\hat{\psi}_j = \mathbb{E}[\psi_j \mid \mathcal{R}]$
+    per site $j$.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+The authors prove that the greedy one-step IG policy is consistent: as the
+number of reviews grows, the posterior over occupancy parameters $\psi$
+concentrates on the true value, provided the classifier score distributions
+are identifiable under the Beta emission model. In practice, convergence is
+empirically fast---typically within a few percent of oracle estimates by the
+time $\max_i \mathrm{IG}(i)$ reaches the stopping threshold.
+
+The stopping criterion is calibrated so that the expected posterior change from
+any remaining unlabeled record is below $\epsilon$, bounding the worst-case
+error relative to full review.
+
+\section{Experimental Findings}
+
+Evaluated on two sensor modalities:
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Camera traps:} North American mammal species from a large-scale
+    deployment; ground truth from full expert review of a subset.
+  \item \textbf{Passive acoustics:} Bird species from ARU (autonomous recording
+    unit) data; ground truth from bioacoustician review.
+\end{itemize}
+
+Across all tested species, ACORN reaches occupancy estimates within
+95\%~CI of the full-review baseline using 5--20$\times$ fewer expert labels
+than random review. On the acoustic benchmark, the most dramatic reduction
+is from 217 hours to $\approx10$ hours per species. The ``highest-score-first''
+heuristic is surprisingly competitive on easy species but underperforms
+ACORN substantially for rare or hard-to-detect species.
+
+\section{Ablations and Interpretation}
+
+\textbf{Active vs.\ random vs.\ highest-score-first:} ACORN dominates on
+hard species; on easy species (high classifier precision), all three methods
+converge quickly. The gap is largest for species with detector AUC $<0.85$.
+
+\textbf{Beta emission model vs.\ Gaussian:} The Beta model, which
+respects the $[0,1]$ support of classifier scores, outperforms a Gaussian
+approximation, particularly at the tails.
+
+\textbf{Joint vs.\ independent site occupancy:} Sharing $\theta$ across sites
+(pooled classifier calibration) gives modest gains on small-sample sites
+compared to per-site estimation.
+
+\textbf{Effect of stopping threshold $\epsilon$:} Tighter stopping
+(smaller $\epsilon$) consistently yields closer-to-oracle estimates at the
+cost of more reviews; the default provides a good quality--cost tradeoff.
+
+\section*{Reference}
+
+Timm Haucke, Lauren Harrell, Justin Kay, Mary K Clapp, Sara Beery.
+\textbf{Targeted Review for AI-Assisted Biodiversity Surveys: Active
+Continuous-Score Occupancy Modeling}.
+arXiv:2609.25657, NeurIPS 2026 Best Paper.
+\url{https://arxiv.org/abs/2609.25657}
+
+\end{document}

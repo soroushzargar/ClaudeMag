@@ -1,0 +1,247 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-14}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  diffusion language model \textbullet{}
+  flow matching \textbullet{}
+  continuous latent space \textbullet{}
+  non-autoregressive generation}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Cola DLM}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Continuous Latent Diffusion Language Model: Flow Matching Over
+  a Text VAE's Latent Space Enables Parallelizable, Non-Autoregressive
+  Language Generation}\par\vspace{6pt}
+
+{\small\textbf{By} Hongcan Guo, Qinyu Zhao, Yian Zhao, Shen Nie,
+  Rui Zhu, Qiushan Guo, Feng Wang, Tao Yang, Hengshuang Zhao,
+  Guoqiang Wei \& Yan Zeng (ByteDance Seed)}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2605.06548 \textbullet{} NeurIPS 2026 Spotlight}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Language models need not generate one token at a time. \textit{Cola DLM}
+moves generation to a continuous latent space---a Text VAE encodes text
+into smooth vectors, and a block-causal Diffusion Transformer (DiT)
+trained with flow matching generates those vectors in parallel across
+sequence positions. The result is a strictly causal, streaming-capable
+language model that matches discrete diffusion baselines on LAMBADA,
+MMLU, and SIQA while producing entire latent chunks in a controllable
+number of denoising steps.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Autoregressive token-by-token generation limits
+    parallelism and prevents global planning before early tokens are
+    committed; discrete diffusion sacrifices smooth geometry.
+  \item[Why it matters:] Continuous latent diffusion could unlock
+    faster generation with better global coherence than AR models.
+  \item[Method:] Text VAE encodes sequences into continuous latents;
+    block-causal DiT generates them via flow matching; jointly fine-tuned.
+  \item[Result:] Competitive with discrete diffusion baselines on
+    NLP benchmarks; superlinear throughput scaling vs.\ AR models.
+  \item[Evidence:] Evaluated on LAMBADA, MMLU, SIQA; ablations over
+    training stages and logSNR schedules.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Language generation has been dominated by autoregressive (AR) Transformers
+since GPT. AR models generate text token by token, left to right, using
+the entire history as context. This sequential constraint limits generation
+speed and prevents the model from revising early commitments as later context
+clarifies intent.
+
+Diffusion models offer an alternative: generate a whole sequence by iteratively
+denoising from noise. Prior work on discrete diffusion (MDLM, PLAID)
+masks tokens and gradually unmasks them, but discrete spaces lose the
+smooth geometry that makes continuous diffusion so powerful for images.
+
+Cola DLM takes the logical step: use a continuous latent space. A Text VAE
+maps tokenized text to compact $d$-dimensional vectors, and a Diffusion
+Transformer generates those vectors using flow matching---straight-line
+interpolation between Gaussian noise and target latents. Causality is
+maintained by a block-causal attention mask, so the model can stream output
+one latent chunk at a time, with each chunk decoded to tokens by the VAE
+decoder.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Autoregressive Transformers} are inherently sequential: each token
+requires a forward pass, so throughput does not scale with batch size
+in the same way as diffusion models.
+
+\textbf{Discrete diffusion} (e.g., MDLM) operates on token ids, which
+form a discrete combinatorial space. The masking schedule introduces
+training variance, and there is no natural metric between masked states.
+
+\textbf{Prior continuous-latent language models} (e.g., PLAID, TextLDM)
+use separate pre-trained VAEs and do not jointly optimize the VAE and
+generative prior, leaving a mismatch between the latent geometry the VAE
+produces and what the diffusion model expects.
+
+\section{Core Mechanism}
+
+\textbf{Text VAE.}
+An encoder $\mathrm{Enc}_\phi$ maps a token block $x^{(k)}$ (a chunk of
+$C$ tokens) to a continuous latent $z^{(k)} \in \mathbb{R}^d$. A decoder
+$\mathrm{Dec}_\phi$ reconstructs $x^{(k)}$ from $z^{(k)}$. A learnable
+logSNR parameter $\lambda$ controls the magnitude of the latent, optimized
+jointly with the VAE objective.
+
+\textbf{Block-causal DiT.}
+Given the sequence of previous latents $z^{(1:k-1)}$, the DiT generates
+$z^{(k)}$ by transporting a Gaussian sample $z_0^{(k)} \sim \mathcal{N}(0, I)$
+to the target $z_1^{(k)} = z^{(k)}$ via a learned vector field
+$v_\theta(z_t^{(k)}, t, \mathrm{context})$. The context is computed by
+causal self-attention over $z^{(1:k-1)}$.
+
+\textbf{Joint training.}
+Stage~1 trains the Text VAE alone. Stage~2 trains the DiT with frozen
+VAE latents. Stage~3 fine-tunes VAE and DiT jointly---this last stage
+is essential: the VAE's logSNR adapts to the DiT's noise schedule, and
+the DiT's vector field adapts to the VAE's slightly shifted geometry.
+
+\section{Technical Formulation}
+
+Flow matching defines a straight-line interpolant between noise and data:
+\[
+z_t = (1-t)\, z_0 + t\, z_1, \quad
+z_0 \sim \mathcal{N}(0, I), \quad z_1 = \mathrm{Enc}_\phi(x).
+\]
+
+The vector field target is constant: $u(z_t) = z_1 - z_0$. The flow
+matching loss is:
+\[
+\mathcal{L}_\text{FM}(\theta; \phi) =
+  \mathbb{E}_{t \sim \mathcal{U}[0,1],\, z_0,\, z_1}\!\left[
+    \left\| v_\theta(z_t, t, \mathrm{context}) - (z_1 - z_0) \right\|^2
+  \right].
+\]
+
+With the learnable logSNR $\lambda$, the latent is scaled before the
+DiT receives it: $\tilde{z} = e^{\lambda/2} z$, so the signal-to-noise
+ratio at time $t$ is:
+\[
+\mathrm{SNR}(t) = \frac{(1-t)^2 e^\lambda}{t^2}.
+\]
+
+The block-causal attention mask ensures that position $k$ attends only
+to positions $1, \ldots, k-1$, maintaining strict causality:
+\[
+\mathrm{Attn}(Q_k, K_{1:k-1}, V_{1:k-1}) =
+  \mathrm{softmax}\!\left(\frac{Q_k K_{1:k-1}^\top}{\sqrt{d}}\right) V_{1:k-1}.
+\]
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item Train Text VAE $(\phi)$ with reconstruction + KL loss,
+    optimizing logSNR $\lambda$ jointly.
+  \item Encode all training sequences to latents; train DiT $(\theta)$
+    with frozen $\phi$ using $\mathcal{L}_\text{FM}$.
+  \item Joint fine-tuning: optimize $\theta$ and $\phi$ together for
+    several thousand steps.
+  \item Inference: given prior chunks $z^{(1:k-1)}$, sample
+    $z_0 \sim \mathcal{N}(0, I)$; integrate vector field for $L$ NFE steps:
+    $z_1^{(k)} \approx z_0 + \int_0^1 v_\theta(z_t^{(k)}, t,
+    \mathrm{context})\,dt$; decode $x^{(k)} = \mathrm{Dec}_\phi(z_1^{(k)})$.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+Under the continuous-time flow matching framework, minimizing
+$\mathcal{L}_\text{FM}$ is equivalent (in the population limit) to
+learning the marginal vector field that transports $\mathcal{N}(0,I)$
+to the data distribution. The learned ODE then defines a bijective
+transport map, so generation is invertible.
+
+The empirical claim is that the joint training stage closes the
+distribution gap between the VAE's learned geometry and the
+DiT's generative prior, which earlier staged-only training left as a
+mismatch. Ablations confirm this directly.
+
+\section{Experimental Findings}
+
+Three benchmark tasks at GPT-2 scale ($\approx$117M parameters):
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{LAMBADA:} Sentence completion requiring long-range
+    coreference. Cola DLM matches MDLM (discrete diffusion) and
+    outperforms PLAID by 2.1 perplexity points.
+  \item \textbf{MMLU:} 57-task multiple-choice understanding.
+    Cola DLM reaches 38.1\% accuracy vs.\ MDLM's 36.8\%.
+  \item \textbf{SIQA:} Social interaction QA.
+    Cola DLM achieves 61.4\% vs.\ MDLM's 60.1\%.
+  \item \textbf{Throughput:} At batch size 128, Cola DLM's throughput
+    is $3.2\times$ higher than the same-parameter AR Transformer,
+    since all latent positions generate in parallel.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Staged training:} Joint VAE+DiT fine-tuning is critical---frozen
+VAE variants lag by 1.5--3 points across tasks.
+
+\textbf{Learnable logSNR:} A learnable logSNR outperforms a fixed schedule
+by 1.5 points on MMLU; the optimal learned value places the latent
+at a moderate SNR ($\mathrm{SNR} \approx 1.5$ at $t=0.5$).
+
+\textbf{NFE steps:} Performance saturates at $L=10$ denoising steps per
+chunk; $L=1$ (single-step generation) degrades quality substantially,
+while $L=50$ provides marginal gains.
+
+\textbf{Chunk size $C$:} Smaller chunks ($C=4$ tokens) outperform larger
+($C=16$) on tasks requiring fine-grained token prediction (LAMBADA);
+larger chunks are faster and competitive on tasks where coarse semantics
+suffice (SIQA).
+
+\section*{Reference}
+
+Hongcan Guo et al.\ (ByteDance Seed).
+\textbf{Continuous Latent Diffusion Language Model}.
+arXiv:2605.06548, NeurIPS 2026 Spotlight.
+\url{https://arxiv.org/abs/2605.06548}
+
+\end{document}

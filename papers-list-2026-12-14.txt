@@ -1,0 +1,31 @@
+ML Papers — Edition 2026-12-14
+==============================
+Five papers from NeurIPS 2026 (Sydney, Dec 6–13) and recent arXiv spanning
+active learning for ecological AI, global-scale wildlife movement benchmarking,
+multiplayer video world models, continuous latent diffusion for language, and
+autonomous multi-agent scientific discovery.
+
+1. Targeted Review for AI-Assisted Biodiversity Surveys: Active Continuous-Score Occupancy Modeling
+   Authors: Timm Haucke, Lauren Harrell, Justin Kay, Mary K Clapp, Sara Beery
+   Venue: NeurIPS 2026 (Oral — Best Paper Award)
+   URL: https://arxiv.org/abs/2609.25657
+
+2. MoveBench: A Benchmark for Global-Scale Wildlife Movement Forecasting
+   Authors: Justin Kay, Sara Beery, et al.
+   Venue: NeurIPS 2026 (Oral — Best Paper Award, Evaluations & Datasets Track)
+   URL: https://arxiv.org/abs/2609.15780
+
+3. Solaris: Building a Multiplayer Video World Model in Minecraft
+   Authors: Multiple authors (NYU Vision X Lab and affiliated labs)
+   Venue: NeurIPS 2026
+   URL: https://arxiv.org/abs/2602.22208
+
+4. Continuous Latent Diffusion Language Model
+   Authors: Hongcan Guo, Qinyu Zhao, Yian Zhao, Shen Nie, Rui Zhu, Qiushan Guo, Feng Wang, Tao Yang, Hengshuang Zhao, Guoqiang Wei, Yan Zeng
+   Venue: NeurIPS 2026 (Spotlight)
+   URL: https://arxiv.org/abs/2605.06548
+
+5. ScientistTwo: Pioneering the Human Knowledge Frontier with Autonomous AI
+   Authors: Google Cloud AI Research team
+   Venue: arXiv preprint, September 2026
+   URL: https://arxiv.org/abs/2609.19644

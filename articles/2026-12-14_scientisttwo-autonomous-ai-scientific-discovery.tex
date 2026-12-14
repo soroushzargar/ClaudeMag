@@ -1,0 +1,252 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-14}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  autonomous scientific discovery \textbullet{}
+  multi-agent AI \textbullet{}
+  LLM pipelines \textbullet{}
+  AI-assisted research}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  ScientistTwo}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Pioneering the Human Knowledge Frontier: A Seven-Stage Multi-Agent
+  Pipeline That Out-Reviews Human-Authored Papers on 63 of 107 ML
+  Benchmark Tasks}\par\vspace{6pt}
+
+{\small\textbf{By} Google Cloud AI Research team}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2609.19644 \textbullet{} September 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+An AI system can now generate research papers that receive higher automated
+review scores than the original human-authored papers on 59\% of benchmark
+tasks drawn from recent top-tier ML conferences. \textit{ScientistTwo}
+achieves this by chaining seven specialized LLM agents---from limitation
+discovery through peer review---with feedback paths that allow later stages
+to revise earlier decisions, creating the first truly closed-loop autonomous
+research pipeline.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Prior autonomous research systems require human
+    scaffolding, cannot close the loop from discovery to written paper,
+    and operate on only narrow experimental setups.
+  \item[Why it matters:] Fully autonomous research pipelines could
+    accelerate scientific progress, though questions of rigor and
+    contamination remain.
+  \item[Method:] Seven specialized LLM agents in a staged graph with
+    bidirectional feedback; tool use (Python, literature search).
+  \item[Result:] Outperforms human-authored papers on AI review scores
+    for 63/107 benchmark tasks; strongest on soundness and reproducibility.
+  \item[Evidence:] 107 tasks from ICLR, ICML, NeurIPS; independent
+    AI Reviewer Agent used for evaluation.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+The rate of scientific output in machine learning has grown faster than
+the community's capacity to synthesize it. Autonomous AI systems that
+can identify research gaps, generate and test hypotheses, and write
+findings could change that dynamic---but most existing systems (AI
+Scientist, ScientistOne, Kosmos) operate over narrow domains, require
+human direction at key transitions, and do not complete the full cycle
+from problem formulation to written paper with structured feedback loops.
+
+ScientistTwo is the first system to close this loop end-to-end. Given
+a research problem as input, its seven-stage pipeline---Limitation, Hypothesis,
+Coder, Evaluator, Analyst, Writer, Reviewer---runs without human
+intervention and produces a complete research paper. Crucially, the
+pipeline is not a linear waterfall: later agents can send structured
+feedback signals to earlier agents, so a reviewer critique triggers
+rewriting, an unexpected experimental result triggers hypothesis revision,
+and an insufficient analysis depth triggers additional code runs.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Linear pipelines} (ScientistOne, AI Scientist) pass information
+in a single direction. A bug discovered in the evaluation stage cannot
+trigger hypothesis revision; a reviewer critique cannot send the paper
+back to the analysis stage.
+
+\textbf{Narrow domain specialization} limits generalizability. Systems
+tuned to one experimental setup (e.g., neural architecture search on
+CIFAR-10) cannot transfer to biology, NLP, or RL tasks without
+substantial human adaptation.
+
+\textbf{Human scaffolding} at critical transitions (e.g., human must
+approve hypothesis before coding, or select the best of $K$ hypothesis
+candidates) means the system is not truly autonomous.
+
+\section{Core Mechanism}
+
+\textbf{Staged graph with feedback.}
+The seven agents are arranged as a directed acyclic graph (DAG) with
+additional feedback edges:
+\begin{itemize}[itemsep=1pt,parsep=0pt]
+  \item Reviewer $\to$ Writer: structured critique triggers revision cycle.
+  \item Evaluator $\to$ Hypothesis: contradictory results trigger
+    hypothesis regeneration.
+  \item Analyst $\to$ Coder: insufficient evidence triggers
+    supplementary experiments.
+\end{itemize}
+
+\textbf{Tool-augmented agents.}
+Each agent uses a Python interpreter, literature search, and file I/O.
+The Coder Agent generates experiment scripts; the Evaluator runs them
+in an isolated environment and returns structured result dicts.
+
+\textbf{Hypothesis scoring.}
+The Hypothesis Agent generates $H$ candidate hypotheses and scores them
+via an internal LLM-based effect-size estimator, selecting the top-$B$
+for experimental validation.
+
+\section{Technical Formulation}
+
+Each stage $k$ is a policy $\pi_k$ that maps its current state $s_k$
+(prior agents' outputs and feedback signals) to an artifact $a_k$:
+\[
+a_k \sim \pi_k\!\left(a_k \mid s_k,\; \{f_{k' \to k}\}_{k' > k}\right),
+\]
+where $f_{k' \to k}$ is a structured feedback message from later stage
+$k'$ to earlier stage $k$. The overall system maximizes expected
+review quality:
+\[
+\max_{\pi_1, \ldots, \pi_K}\;
+  \mathbb{E}\!\left[\mathcal{Q}(a_K)\right],
+\]
+where $\mathcal{Q}(a_K)$ is the AI Reviewer's quality score of the
+final paper $a_K$.
+
+For hypothesis selection, the Hypothesis Agent maintains a scoring
+function $\hat{s} : \mathcal{H} \to \mathbb{R}$ that estimates expected
+experimental effect size. Given $H$ sampled hypotheses $\{h_j\}$:
+\[
+h_1^*, \ldots, h_B^* =
+  \underset{S \subset \mathcal{H},\, |S|=B}{\arg\max}
+  \sum_{h \in S} \hat{s}(h) - \lambda \cdot \text{Sim}(S),
+\]
+where $\text{Sim}(S)$ is pairwise semantic similarity within the set
+and $\lambda$ controls diversity. The Evaluator scores each executed
+hypothesis and returns $(\Delta_\text{metric}, \text{significance})$.
+
+\section{Learning or Inference Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Limitation Agent} reads existing work and identifies
+    shortcomings to address.
+  \item \textbf{Hypothesis Agent} generates $H=20$ candidate hypotheses;
+    scores and selects top-$B=5$.
+  \item \textbf{Coder Agent} writes experiment code for each hypothesis.
+  \item \textbf{Evaluator Agent} executes code, collects results, checks
+    for contradictions; sends feedback to Hypothesis Agent if needed.
+  \item \textbf{Analyst Agent} interprets results; requests additional
+    experiments from Coder if evidence is insufficient.
+  \item \textbf{Writer Agent} produces a structured paper draft; iterates
+    up to 3 times under Reviewer feedback.
+  \item \textbf{Reviewer Agent} scores the final paper on novelty,
+    soundness, clarity, reproducibility.
+\end{enumerate}
+
+\section{What the Guarantee Says}
+
+No formal guarantee is provided. The empirical claim is that the
+feedback-enabled DAG outperforms the linear waterfall (ScientistOne-style)
+by 11\% on average AI-review score, with the largest gains on soundness
+(experimental rigor) and reproducibility (ablation completeness,
+code availability).
+
+The authors explicitly caveat that AI-review scores are imperfect proxies
+for community acceptance, that benchmark tasks were drawn from conferences
+with which the underlying LLMs' training data may overlap (raising
+contamination concerns), and that no independent human replication
+of the generated papers has been conducted.
+
+\section{Experimental Findings}
+
+Evaluated on 107 benchmark tasks from ICLR 2026, ICML 2026, NeurIPS 2026
+papers:
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item ScientistTwo outperforms the original human-authored paper on
+    AI-review score for \textbf{63 of 107} tasks.
+  \item Average AI-review score: ScientistTwo 6.8/10 vs.\ human papers
+    6.3/10 (AI Reviewer rubric).
+  \item Largest gains: soundness ($+0.9$ avg.\ score), reproducibility
+    ($+0.7$ avg.\ score).
+  \item Smallest gains: novelty ($+0.1$ avg.\ score), suggesting the
+    system recombines existing ideas rather than introducing fundamentally
+    new concepts.
+  \item ScientistTwo outperforms the linear-waterfall ablation
+    (no feedback paths) on 71\% of tasks.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Feedback paths vs.\ no feedback (linear waterfall):}
+Removing all feedback edges reduces average AI-review score from 6.8
+to 6.1; the Reviewer$\to$Writer path contributes the largest single gain.
+
+\textbf{Number of hypothesis candidates $H$:}
+Diminishing returns above $H=20$; below $H=5$ the system frequently
+selects hypotheses that fail in evaluation.
+
+\textbf{Diversity penalty $\lambda$:}
+Excluding diversity ($\lambda=0$) causes the system to test near-identical
+hypotheses and wastes compute; $\lambda=0.3$ provides the best quality--cost
+tradeoff.
+
+\textbf{Analyst iterations:}
+Allowing the Analyst to request up to 3 rounds of additional experiments
+adds 8\% to run cost but improves soundness scores by 15\%; a single
+round captures most of the gain.
+
+\section*{Reference}
+
+Google Cloud AI Research team.
+\textbf{ScientistTwo: Pioneering the Human Knowledge Frontier with
+Autonomous AI}.
+arXiv:2609.19644, September 2026.
+\url{https://arxiv.org/abs/2609.19644}
+
+\end{document}
