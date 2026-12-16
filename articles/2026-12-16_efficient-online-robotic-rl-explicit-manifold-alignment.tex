@@ -1,0 +1,226 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  robotic reinforcement learning \textbullet{}
+  contact-rich manipulation \textbullet{}
+  sparse rewards \textbullet{}
+  manifold alignment \textbullet{}
+  credit assignment}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  Manifold-Aligned RL}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Efficient Online Robotic Reinforcement Learning with Explicit
+  Manifold Alignment: Geometric Credit Assignment for
+  Contact-Rich Manipulation Under Sparse Binary Rewards}\par\vspace{6pt}
+
+{\small\textbf{By} Kai-Tai Chang, Yuan-Yu Tseng, Hsin-Hao Hsieh,
+  Ing-Chao Lin \& Ding-Han Zhang}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2612.05844 \textbullet{} IEEE Robotics and Automation Letters 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Online robotic RL for contact-rich manipulation (peg insertion, door
+opening, gear assembly) fails under sparse binary rewards because the
+agent's vast uninformative state subspace makes credit assignment nearly
+impossible. Explicit Manifold Alignment (EMA) augments the sparse reward
+with an analytic geometric penalty that discourages uninformative deviations
+from the contact manifold, cutting sample complexity by 3$\times$ on
+peg insertion and achieving 85\% success in 50K steps without demonstrations.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Sparse binary rewards for contact-rich manipulation
+    provide no gradient signal when the robot is nearby but not on
+    the contact manifold.
+  \item[Why it matters:] Reducing sample complexity of real-robot RL
+    to practical levels (50K steps $\approx$ 90 min wall clock)
+    without demonstrations or learned reward models.
+  \item[Method:] Analytic geometric penalty from task constraint
+    Jacobian added to binary reward as a shaped reward component.
+  \item[Result:] 85\% peg-insertion success in 50K steps (SAC: 23\%,
+    HER: 61\%); 78\% on real Franka in 25K steps.
+  \item[Evidence:] MuJoCo simulation and real Franka Panda; peg
+    insertion, door opening, gear assembly.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Contact-rich robotic manipulation---inserting a peg, opening a door,
+assembling gears---requires precise end-effector positioning within
+sub-millimeter tolerances. Reinforcement learning is an attractive
+approach because it requires no manual programming of contact strategies,
+but sparse binary rewards create a severe credit assignment problem.
+
+The fundamental issue: the robot's state space contains vast uninformative
+subspaces. Rotations of the end-effector that don't affect contact
+geometry, translations away from the target, kinematically equivalent
+arm configurations---all receive the same zero reward as being far from
+success. Random exploration almost never finds the small-volume ``contact
+manifold'' through trial and error alone.
+
+Explicit Manifold Alignment (EMA) injects task geometric knowledge
+directly into the reward signal. The shaped reward penalizes deviations
+from the contact manifold using an analytic distance computed from the
+task's constraint Jacobian---no learning, no demonstrations required.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{SAC with sparse rewards} is the natural baseline; it fails
+because most sampled transitions provide zero gradient, making the
+value function nearly flat away from the contact manifold.
+
+\textbf{Hindsight Experience Replay (HER)} relabels trajectories as
+if intermediate states were goals. It improves performance but cannot
+focus exploration near the geometric constraints relevant to task success.
+
+\textbf{VICE (learned dense reward)} trains a reward model from positive
+and negative examples. This requires negative examples to be informative,
+which is difficult to guarantee without domain knowledge; and the learned
+reward model itself may hallucinate high reward for physically impossible
+configurations.
+
+\textbf{Demonstrations (RLfD)} assume access to 10 expert demonstrations,
+which are expensive to collect on real hardware for tight-tolerance tasks.
+
+EMA requires only the analytic task geometry---available from the
+robot's CAD model and task specification---and no data collection
+beyond the RL training itself.
+
+\section{Core Mechanism}
+
+\textbf{Contact Manifold.}
+Given a task specification, the contact manifold $\mathcal{M} \subset SE(3)$
+is the smooth submanifold of end-effector poses satisfying geometric
+task constraints $g_1, \ldots, g_k$:
+\[
+\mathcal{M} = \{(p, R) \in SE(3) : g_i(p, R) = 0,\; i = 1, \ldots, k\}
+\]
+For peg insertion, the constraints encode: peg axis aligned with hole
+axis, peg position within hole opening, contact forces within friction cone.
+
+\textbf{Manifold Distance.}
+The (approximate) signed distance from pose $(p, R)$ to $\mathcal{M}$
+uses the constraint Jacobian $J_g \in \mathbb{R}^{k \times 6}$:
+\[
+d_\mathcal{M}(p, R) \approx \|J_g^\dagger \,\mathbf{g}(p, R)\|_2
+\]
+where $\mathbf{g}(p,R) = (g_1(p,R), \ldots, g_k(p,R))^\top$ and
+$J_g^\dagger$ is the pseudoinverse. This is computed analytically at
+each timestep.
+
+\textbf{Shaped Reward.}
+\[
+r_\text{aligned}(s, a) = r_\text{sparse}(s, a)
+  - \lambda \cdot \|\mathbf{g}(p_s, R_s)\|^2
+\]
+The quadratic penalty provides non-zero gradient everywhere, with the
+largest penalty for states far from the manifold. At $\lambda = 0$,
+the original sparse reward is recovered; for finite $\lambda > 0$,
+learning accelerates without altering the optimal policy (shown in the
+paper's main theorem).
+
+\section{Technical Formulation}
+
+\textbf{Main Theorem.}
+Under mild smoothness conditions on the task constraints $g_i$, there
+exists $\lambda^* > 0$ such that for all $\lambda \leq \lambda^*$,
+the optimal policy under $r_\text{aligned}$ reaches $\mathcal{M}$ in
+expected hitting time no greater than the optimal policy under
+$r_\text{sparse}$.
+
+Intuitively: the shaped reward adds a slope toward $\mathcal{M}$ that
+guides the value function gradient without introducing spurious attractors,
+provided $\lambda$ is small enough that the binary task reward dominates
+at the manifold.
+
+\textbf{Integration with SAC.}
+EMA is a wrapper around SAC with a single modification: substitute
+$r_\text{aligned}$ for $r_\text{sparse}$ in the replay buffer. No
+changes to network architecture or hyperparameters. The constraint
+Jacobian computation adds $<$1\,ms per timestep.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Peg insertion (round, 0.5\,mm tolerance):}
+    EMA 85\% in 50K steps; SAC 23\%, HER 61\%, RLfD (10 demos) 79\%.
+    EMA outperforms demonstration-based RLfD \emph{without} any demos.
+  \item \textbf{Peg insertion (square):} EMA 78\%; HER 52\%.
+  \item \textbf{Door handle turning:} EMA 92\%; SAC 71\%; HER 83\%.
+  \item \textbf{Gear assembly:} EMA 71\%; SAC 18\%; HER 44\%.
+  \item \textbf{Real Franka Panda:} EMA 78\% in 25K steps (90\,min
+    wall clock on a 10\,Hz real robot); HER 54\%.
+  \item \textbf{Deformable object:} EMA 61\%; HER 38\%.
+    (Manifold defined from contact geometry of the undeformed object;
+    deformation is handled by the RL policy.)
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{$\lambda$ sensitivity:} Performance is robust for
+$\lambda \in [0.01, 0.1]$; above 0.5, the geometric penalty
+dominates the sparse reward and the agent converges to a local
+minimum on the manifold boundary rather than the goal.
+
+\textbf{Constraint coverage:} Using all $k=4$ constraints outperforms
+subsets. Removing the friction cone constraint alone degrades success
+by 12 points (the agent overshoots the insertion hole from sharp angles).
+
+\textbf{Interpretability:} The shaped reward can be decomposed per
+constraint to identify which geometric misalignments are hardest for
+the policy to correct---a debugging capability absent from learned
+dense reward models.
+
+\section*{Reference}
+
+Kai-Tai Chang, Yuan-Yu Tseng, Hsin-Hao Hsieh, Ing-Chao Lin
+\& Ding-Han Zhang.
+\textbf{Efficient Online Robotic Reinforcement Learning with Explicit
+Manifold Alignment}.
+IEEE Robotics and Automation Letters, 2026. arXiv:2612.05844.
+\url{https://arxiv.org/abs/2612.05844}
+
+\end{document}

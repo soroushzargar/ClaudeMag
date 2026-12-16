@@ -1,0 +1,233 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  overthinking \textbullet{}
+  chain-of-thought \textbullet{}
+  model editing \textbullet{}
+  weight surgery \textbullet{}
+  long reasoning}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  StratEdit}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Curing Overthinking in Long-CoT Reasoning Models via Surgical
+  0.3\% Weight Edits, Without Reinforcement Learning or Fine-Tuning}\par\vspace{6pt}
+
+{\small\textbf{By} Zhen Huang, Yifan Wang, Xinjie Zhang, Li Shen \& Wei Liu}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2612.04220 \textbullet{} arXiv preprint, December 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Long chain-of-thought reasoning models generate thousands of tokens of
+unnecessary deliberation on simple queries. StratEdit identifies and
+surgically edits the 0.3\% of parameters responsible for these
+deliberative continuation patterns, reducing output length by up to 42\%
+with no accuracy loss on hard benchmarks---and no reinforcement learning
+or fine-tuning required.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Long-CoT models overthink simple queries, wasting
+    tokens on needless reconsideration without accuracy benefit.
+  \item[Why it matters:] Existing RL-based length penalties degrade
+    hard-problem reasoning; StratEdit corrects verbosity without this
+    trade-off.
+  \item[Method:] Contrastive activation attribution identifies
+    overthinking components; rank-1 weight edits attenuate them.
+  \item[Result:] 42\% length reduction on GSM8K; AIME 2025 accuracy
+    maintained within 0.5 points.
+  \item[Evidence:] Evaluated on AIME 2024/2025, Math-500, GSM8K,
+    LiveCodeBench vs.\ RL and SFT baselines.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Models trained with long chain-of-thought (CoT) pre-training, such as
+DeepSeek-R1 and QwQ-32B, generate extended internal deliberation before
+answering. On difficult problems, this extended reasoning is beneficial:
+the model explores multiple approaches, catches errors, and backtracks
+when necessary. On simple queries---straightforward arithmetic, factual
+recall---the same behavior produces thousands of tokens of unnecessary
+hedging (``wait, let me reconsider'', ``actually, on second thought'')
+before giving a one-line answer.
+
+StratEdit demonstrates that this verbosity is not a global property of
+the model but a localized behavior driven by a small set of attention
+heads and feed-forward neurons. By identifying these components through
+contrastive activation attribution and applying rank-1 weight edits,
+the method reduces verbosity without touching the broader reasoning
+apparatus.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{RL-based length penalties} (e.g., STILL-3) add a negative reward
+proportional to output length. This reduces verbosity but systematically
+penalizes the extended reasoning that hard problems require, degrading
+AIME accuracy by 3--8 points.
+
+\textbf{SFT on short solutions} (e.g., Kimi-k1.5-short) fine-tunes on
+curated brief demonstrations. This requires expensive data curation and
+risks catastrophic forgetting of hard-problem strategies.
+
+\textbf{Prompt engineering} (instructing the model to be concise)
+reduces length by 15--20\% at best and is ineffective for deeply
+ingrained deliberative patterns.
+
+StratEdit achieves greater length reduction than any of the above
+while strictly preserving hard-problem accuracy, requiring only a
+calibration set of 512 queries and no backward passes.
+
+\section{Core Mechanism}
+
+\textbf{Contrastive Attribution.}
+Given a calibration set of queries, the model runs twice: once in normal
+mode (producing long CoT) and once with a soft prompt forcing concise
+answers. Per-head activation differences are computed:
+\[
+\delta^{(l,h)} =
+  \bigl\|\mathbf{a}^{(l,h)}_\text{verbose}
+  - \mathbf{a}^{(l,h)}_\text{concise}\bigr\|_2
+\]
+Components are ranked by $\delta^{(l,h)}$. The top-$k$ components
+whose cumulative parameter count reaches 0.3\% of total parameters
+are selected as edit targets.
+
+\textbf{Rank-1 Weight Editing.}
+For each targeted weight matrix $W \in \mathbb{R}^{d_\text{out} \times d_\text{in}}$,
+the edit direction is computed from the mean activation difference:
+\[
+\mathbf{u} = \frac{\mathbf{a}_\text{verbose} - \mathbf{a}_\text{concise}}
+  {\|\mathbf{a}_\text{verbose} - \mathbf{a}_\text{concise}\|},
+\quad
+\mathbf{v} = W^\top \mathbf{u}
+\]
+The edited weight is:
+\[
+\hat{W} = W - \alpha \cdot \mathbf{u}\mathbf{v}^\top
+\]
+where $\alpha$ is a scalar strength parameter.
+
+\section{Technical Formulation}
+
+The edit strength $\alpha$ is selected by grid search over
+$\{0.1, 0.3, 0.5, 0.7, 1.0\}$ on a held-out validation set,
+minimizing:
+\[
+\alpha^* = \arg\min_\alpha \;\lambda \cdot L_\text{length}(\alpha)
+  - L_\text{accuracy}(\alpha)
+\]
+where $L_\text{length}$ is the mean output length normalized by
+the unedited baseline, $L_\text{accuracy}$ is accuracy on a
+hard-problem validation set, and $\lambda$ balances the objectives.
+
+The 0.3\% budget constraint is:
+\[
+\sum_{(l,h) \in \mathcal{S}} |\hat{W}^{(l,h)} - W^{(l,h)}|_0
+  \leq 0.003 \cdot |\theta|
+\]
+where $|\theta|$ is total parameter count. Because each rank-1 edit
+contributes $d_\text{out} + d_\text{in}$ parameters, the number of
+edited components is typically 15--25 for a 32B model.
+
+\section{Why It Works}
+
+The rank-1 edit subtracts from $W$ exactly the outer product of
+the ``overthinking direction'' $\mathbf{u}$ (the activation shift
+when generating deliberative tokens) and its projection $\mathbf{v}$
+onto the weight matrix. This reduces the component's response to
+inputs that activate deliberative continuation patterns while leaving
+its response to other inputs---including those relevant to hard-problem
+reasoning---largely unchanged.
+
+Formally, for an input activation $\mathbf{x}$:
+\[
+\hat{W}\mathbf{x} = W\mathbf{x} - \alpha(\mathbf{v}^\top \mathbf{x})\mathbf{u}
+\]
+The correction is proportional to $\mathbf{v}^\top \mathbf{x}$, which is
+large when $\mathbf{x}$ aligns with the overthinking activation direction
+and small otherwise. Hard-problem reasoning activations are empirically
+orthogonal to $\mathbf{v}$, so they are unaffected.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{GSM8K:} Mean output length reduced from 1,847 to
+    1,072 tokens (42\% reduction); accuracy unchanged (96.3\%).
+  \item \textbf{Math-500:} 31\% length reduction; accuracy
+    maintained within 0.3 points of unedited baseline.
+  \item \textbf{AIME 2025:} 71.3\% vs.\ 71.7\% unedited (within
+    0.5 points); RL-based baselines drop to 63--68\%.
+  \item \textbf{LiveCodeBench:} 24\% length reduction with no
+    pass@1 degradation on hard problems.
+  \item \textbf{Speed:} Entire StratEdit process (attribution +
+    editing) completes in under 10 minutes on one A100, vs.\
+    days for RL-based alternatives.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Parameter budget:} The 0.3\% budget is sufficient; editing 1\%
+provides marginal further length reduction but begins to degrade
+hard-problem accuracy by 1.5--2 points. Below 0.1\%, length
+reduction is under 10\%.
+
+\textbf{Edit type:} Rank-1 edits outperform full-row zeroing (which
+causes accuracy drops) and magnitude scaling (which is insufficient
+for large deliberative activations).
+
+\textbf{Layer distribution:} 73\% of selected components fall in
+the middle third of the network (layers 15--25 in a 32-layer model),
+consistent with the hypothesis that deliberative continuation is a
+mid-level behavior, not an early-layer reflex or late-layer lexical
+choice.
+
+\section*{Reference}
+
+Zhen Huang, Yifan Wang, Xinjie Zhang, Li Shen \& Wei Liu.
+\textbf{StratEdit: Curing Overthinking via 0.3\% Weight Edits Without RL}.
+arXiv:2612.04220, December 2026.
+\url{https://arxiv.org/abs/2612.04220}
+
+\end{document}

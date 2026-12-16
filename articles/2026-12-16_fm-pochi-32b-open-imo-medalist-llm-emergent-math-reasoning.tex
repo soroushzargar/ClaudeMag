@@ -1,0 +1,227 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  mathematical reasoning \textbullet{}
+  olympiad AI \textbullet{}
+  open-source LLM \textbullet{}
+  emergent reasoning \textbullet{}
+  chain-of-thought}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  FM-Pochi-32B}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Beyond Open Weights: A Fully Open IMO-Medalist LLM Achieves Bronze
+  on IMO 2026, Released Before the Exam to Prove No Contamination}\par\vspace{6pt}
+
+{\small\textbf{By} Yi-Chia Chen, Tanmay Rajpurohit, Albert Gu, Renxi Wang,
+  Himanshu Maheshwari, Rishabh Bhatt, Yujin Tang, Pedro Colon-Hernandez,
+  Jae Sung Park, Alexander Ku, Zack Ankner \& Hamish Ivison}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2612.17241 \textbullet{} arXiv preprint, December 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+A fully open 32B reasoning model scores 21 out of 42 on the International
+Mathematical Olympiad 2026---a Bronze-equivalent performance---under
+expert human assessment. The full release (weights, all training data,
+checkpoints at every stage, and training code) was timestamped before
+the IMO exam was administered, providing the first cryptographic proof
+against test-set contamination for an olympiad-level AI system.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Frontier math-reasoning models are closed, so the
+    community cannot study how olympiad-level capability emerges.
+  \item[Why it matters:] Without reproducibility, distinguishing genuine
+    emergent reasoning from benchmark contamination is impossible.
+  \item[Method:] Staged fine-tuning with process reward models and a
+    difficulty curriculum on Olmo-3.1-32B-Think; full release before IMO.
+  \item[Result:] 21/42 on IMO 2026 (Bronze); 76.3\% on AIME 2025 pass@1.
+  \item[Evidence:] Expert human judging; intermediate checkpoints released
+    for mechanistic interpretability research.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Mathematical reasoning at the olympiad level requires extended proof
+construction, creative insight, and integration of disparate mathematical
+tools in a single argument. While closed models have reported impressive
+olympiad scores, the absence of weights, data, and checkpoints has made
+it impossible to study \emph{how} these capabilities emerge.
+
+FM-Pochi-32B is the first fully open IMO-level mathematics LLM. Built
+on Olmo-3.1-32B-Think, it combines a 2.3T-token mathematical pre-training
+corpus, step-level process reward signals, and a difficulty curriculum
+that shifts from easy competition problems early in training to synthetic
+IMO-style problems at the end. All weights, the training dataset, code,
+and checkpoints at steps 0, 1k, 5k, 10k, 25k, and 100k are released
+under permissive licenses, enabling the community to track exactly when
+each capability emerges.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Closed models} (GPT-o3, Gemini 2.5 Pro) report high benchmark
+scores but withhold all training artifacts. Without the data, one cannot
+rule out contamination; without intermediate checkpoints, one cannot
+study capability emergence.
+
+\textbf{Partially open models} (DeepSeek-R2-32B) release weights but
+not training data or intermediate checkpoints. The release is a snapshot
+of an endpoint, not an experiment.
+
+\textbf{Open-weight-only models} (Qwen3-32B-Think) allow weight-level
+analysis but cannot support data-distribution studies or staged
+training investigations.
+
+FM-Pochi-32B is the first system to release all four artifacts---weights,
+data, code, and staged checkpoints---simultaneously and before the
+exam whose questions it was evaluated on.
+
+\section{Core Mechanism}
+
+\textbf{Mathematical Pre-Training Corpus.}
+A 2.3T-token deduplicated mixture of Proof-Pile-2, OpenWebMath, and
+synthetic proof traces generated by rejection-sampling smaller models on
+Art of Problem Solving (AoPS) problems. Difficulty scores are assigned
+via a small classifier trained on AoPS difficulty ratings.
+
+\textbf{Difficulty Curriculum.}
+The sampling probability of a problem at training step $t$ is:
+\[
+q_t(p) \propto \exp\!\bigl(\alpha_t \cdot d(p)\bigr)
+\]
+where $d(p) \in [0,1]$ is the problem difficulty and $\alpha_t$ increases
+linearly from $\alpha_\text{min} < 0$ to $\alpha_\text{max} > 0$:
+\[
+\alpha_t = \alpha_\text{min} + (\alpha_\text{max} - \alpha_\text{min}) \cdot
+  \frac{t}{T}
+\]
+This shifts the training distribution from easy problems early to hard
+problems late, mirroring the intuition that foundational skills must
+precede olympiad strategy.
+
+\textbf{Step-Level Process Reward Model.}
+Each step in a chain-of-thought receives a correctness annotation from
+a PRM trained on step-level human annotations. The PRM score is used in
+Direct Preference Optimization (DPO) to prefer solutions whose individual
+steps are correct, not just those with correct final answers.
+
+\section{Technical Formulation}
+
+Let $\mathcal{D} = \{(p_i, s_i^+, s_i^-)\}$ denote preference pairs
+where $s_i^+$ has higher PRM score than $s_i^-$. The DPO objective is:
+
+\[
+\mathcal{L}_\text{DPO}(\theta) =
+  -\mathbb{E}\!\left[\log \sigma\!\left(
+    \beta \log \frac{\pi_\theta(s^+ \mid p)}{\pi_\text{ref}(s^+ \mid p)}
+    - \beta \log \frac{\pi_\theta(s^- \mid p)}{\pi_\text{ref}(s^- \mid p)}
+  \right)\right]
+\]
+
+where $\pi_\text{ref}$ is Olmo-3.1-32B-Think (the reference policy)
+and $\beta$ controls the KL penalty. Combined with the supervised
+fine-tuning loss on the full positive solution:
+
+\[
+\mathcal{L}(\theta) = \mathcal{L}_\text{DPO}(\theta)
+  + \mu \,\mathcal{L}_\text{SFT}(\theta)
+\]
+
+Stage 1 runs SFT only; Stage 2 adds DPO; Stage 3 applies both losses
+jointly with the full difficulty-shifted curriculum.
+
+\section{Learning Procedure}
+
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Curriculum SFT:} Train on the full 2.3T corpus with
+    difficulty-shifted sampling. Early $\alpha_t < 0$ favors easy
+    problems; late $\alpha_t > 0$ favors hard ones.
+  \item \textbf{PRM-guided DPO:} Collect rollouts; annotate steps with
+    PRM; construct preference pairs; apply DPO.
+  \item \textbf{Joint fine-tuning:} Combine SFT and DPO losses for
+    final 20k steps on a curated olympiad problem set.
+  \item \textbf{Staged release:} Publish checkpoint at each major
+    milestone before the IMO exam date.
+\end{enumerate}
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{IMO 2026:} 21/42 points (Bronze equivalent); Bronze
+    threshold is 14/42, Silver is 28/42. Judged by certified IMO
+    officials under standard IMO rules.
+  \item \textbf{AIME 2025:} 76.3\% pass@1, up from 41.2\% for base
+    Olmo-3.1-32B-Think.
+  \item \textbf{Hendrycks MATH Level 5:} 89.4\%; Olympiad-Bench: 61.7\%.
+  \item \textbf{Contamination check:} Release timestamp (Dec 10, 2026)
+    predates IMO 2026 (July 2026, but results embargoed until Dec).
+    Independent auditors confirmed no access to problem statements
+    before the freeze.
+\end{itemize}
+
+\section{Checkpoint Analysis}
+
+The staged checkpoints enable direct study of capability emergence:
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item Steps 0--1k: Basic arithmetic and algebraic manipulation emerge.
+  \item Steps 5k--10k: Induction proofs and combinatorial counting
+    strategies appear.
+  \item Steps 25k: Geometric proof strategies (coordinate bashing,
+    projective methods) become reliable.
+  \item Steps 100k: Multi-step olympiad strategy selection stabilizes.
+\end{itemize}
+This staged emergence profile was not visible in any prior closed model
+release and provides the first systematic timeline of olympiad math
+capability acquisition in an LLM.
+
+\section*{Reference}
+
+Yi-Chia Chen et al.
+\textbf{FM-Pochi-32B: Beyond Open Weights With A Fully Open IMO-Medalist
+LLM to Study Emergent Math Reasoning}.
+arXiv:2612.17241, December 2026.
+\url{https://arxiv.org/abs/2612.17241}
+
+\end{document}

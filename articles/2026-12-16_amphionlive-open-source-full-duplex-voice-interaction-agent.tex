@@ -1,0 +1,224 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  full-duplex voice \textbullet{}
+  spoken dialogue \textbullet{}
+  interruption handling \textbullet{}
+  streaming speech \textbullet{}
+  open-source agent}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  AmphionLive}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  An Open-Source Full-Duplex Voice Interaction Agent: Fast Spoken
+  Frontend Plus Async Backend Achieves 52\% on Full-Duplex-Bench v3}\par\vspace{6pt}
+
+{\small\textbf{By} Zhiqing Hong, Peisong Huang, Ruibo Fu, Yifan Yang
+  et al.\ (Amphion Technology \& CUHKSZ)}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2612.13684 \textbullet{} arXiv preprint, December 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Full-duplex voice interaction---speaking and listening simultaneously,
+handling interruptions gracefully, maintaining conversational flow
+without discrete turn-taking---has been a gap in open-source voice AI.
+AmphionLive-1.0-9B scores 52\% on Full-Duplex-Bench v3 (vs.\ 35\%
+for the previous best open system) and 51.6\% on $\tau$-Voice 2.0,
+with 97\,ms time-to-first-audio-byte, through a split architecture
+that separates latency-sensitive streaming from quality-sensitive reasoning.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Open-source voice agents either have high latency
+    (cascade: ASR+LLM+TTS) or low quality (single end-to-end model);
+    neither handles true full-duplex conversation.
+  \item[Why it matters:] Natural voice interaction requires interruption
+    handling and simultaneous speaking/listening at human conversational
+    speed.
+  \item[Method:] Fast 9B streaming frontend handles turn-taking and
+    interruptions; async LLM backend handles complex reasoning.
+  \item[Result:] 52\% Full-Duplex-Bench v3; 97\,ms first-audio latency;
+    WER 3.1\% on LibriSpeech clean.
+  \item[Evidence:] Full-Duplex-Bench v3; $\tau$-Voice 2.0; vs.\
+    VoiceChat-11B, Moshi-7B, MinMo-7B, SpeechGPT-13B.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Human conversation is full-duplex: both parties can speak and listen
+simultaneously. Backchannels (``mm-hm'', ``right''), interruptions,
+and overlapping speech are not edge cases---they are the normal
+fabric of spontaneous dialogue. Existing voice AI systems handle
+none of this gracefully.
+
+Cascade architectures (ASR $\to$ LLM $\to$ TTS) introduce 500\,ms
+or more of latency per turn, making natural interruption impossible.
+End-to-end speech-to-speech models reduce latency but lack the
+reasoning quality needed for complex queries. Neither can handle the
+case where the user starts speaking mid-response.
+
+AmphionLive resolves this with a split architecture: a fast 9B
+streaming \textbf{spoken language frontend} runs continuously,
+processing audio in 80\,ms chunks, managing turn-taking, and
+generating immediate speech responses; an \textbf{asynchronous backend
+agent} handles queries requiring deeper reasoning without blocking
+the conversation.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Cascade systems} (WhisperX + GPT-4o + ElevenLabs) cannot
+interrupt in the middle of TTS output and require a full utterance
+before beginning to respond.
+
+\textbf{Moshi-7B} uses a single end-to-end model that handles
+full-duplex at the cost of reasoning quality; on complex questions
+it produces fluent but factually incorrect responses.
+
+\textbf{VoiceChat-11B} introduces a lightweight interrupt detector
+but its single-model design still bottlenecks response generation
+through the full model, yielding 300\,ms first-audio latency.
+
+AmphionLive's key innovation is making the frontend \emph{independent}
+of the backend: the frontend can respond, backchannel, and handle
+interruptions entirely on its own for most conversational exchanges,
+while the backend computes in parallel.
+
+\section{Core Mechanism}
+
+\textbf{Spoken Language Frontend (9B).}
+Processes audio in 80\,ms frames. At each frame $t$, the model
+updates a GRU hidden state $\mathbf{h}_t$ and classifies the action:
+
+\[
+\mathbf{h}_t = \mathrm{GRU}(\mathbf{x}_t, \mathbf{h}_{t-1}), \quad
+p(\text{action}_t) = \mathrm{softmax}(W_\text{act}\mathbf{h}_t + \mathbf{b})
+\]
+
+Action classes are LISTEN, BACKCHANNEL, SPEAK, and YIELD. The
+streaming vocoder produces audio frames from $\mathbf{h}_t$ and
+partial text generation $y_{1:\tau}$:
+
+\[
+\hat{a}_{t+\Delta} = \mathrm{Vocoder}(\mathbf{h}_t, y_{1:\tau})
+\]
+
+This guarantees audio output begins within $\Delta = 97$\,ms of
+the decision to speak.
+
+\textbf{Interruption Handling.}
+When the user begins speaking while the system is generating audio,
+the YIELD classifier fires:
+
+\[
+p(\mathrm{YIELD} \mid \mathbf{h}_t) > \theta_\text{interrupt} = 0.65
+\]
+
+Generation stops within 80\,ms and the system transitions to LISTEN
+with a natural acoustic transition phrase.
+
+\textbf{Asynchronous Backend.}
+The frontend forwards complex queries to an LLM-based backend via a
+message queue. The frontend continues with partial responses; when
+the backend returns its full answer, the frontend integrates it
+into the ongoing conversation. In 89\% of conversations, this
+integration is perceptually seamless.
+
+\section{Training Data}
+
+AmphionLive is trained on a custom corpus of 240,000 hours of
+spontaneous conversation audio with four annotation layers:
+\begin{enumerate}[itemsep=2pt,parsep=0pt]
+  \item Per-frame action labels (LISTEN/BACKCHANNEL/SPEAK/YIELD)
+    from trained human annotators.
+  \item Interruption timestamps, distinguishing intentional
+    interruptions from accidental overlaps.
+  \item Backchannel timing: when is a backchannel appropriate
+    vs.\ disruptive?
+  \item Synthetic interruption scenarios generated by overlapping
+    utterances from two speakers in held-out conversations.
+\end{enumerate}
+
+Both the dataset and model weights are released under Apache 2.0.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{Full-Duplex-Bench v3:} 52\% (AmphionLive-1.0-9B)
+    vs.\ VoiceChat-11B 35\%, Moshi-7B 31\%, SpeechGPT-13B 28\%.
+    The benchmark evaluates response appropriateness, interruption
+    handling, and backchannel timing across 1,200 test conversations.
+  \item \textbf{$\tau$-Voice 2.0:} 51.6\%, evaluated by an automated
+    LLM judge. First fully automated full-duplex evaluation suite.
+  \item \textbf{Latency:} 97\,ms time-to-first-audio-byte (vs.\
+    VoiceChat-11B: 303\,ms, Moshi-7B: 142\,ms).
+  \item \textbf{WER:} 3.1\% on LibriSpeech clean, comparable to
+    dedicated ASR systems.
+  \item \textbf{Backend integration:} 89\% of conversations with
+    async backend answers integrated with no perceptible seam.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Frontend-only vs.\ with backend:} Frontend-only scores 48\%
+on Full-Duplex-Bench; backend integration adds 4 points by improving
+quality on factual and reasoning-heavy queries.
+
+\textbf{Interrupt threshold $\theta$:} $\theta = 0.65$ balances
+false interruption rate (1.3\%) against missed interruption rate
+(4.7\%). Lower $\theta$ reduces missed interruptions but causes
+the system to interrupt the user during natural hesitations.
+
+\textbf{Frame size:} 80\,ms frames are optimal; 40\,ms frames
+reduce latency by 15\,ms but increase WER by 0.8 points; 160\,ms
+frames degrade interruption timing perceptibly.
+
+\section*{Reference}
+
+Zhiqing Hong et al.\ (Amphion Technology \& CUHKSZ).
+\textbf{AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent}.
+arXiv:2612.13684, December 2026.
+\url{https://arxiv.org/abs/2612.13684}
+
+\end{document}

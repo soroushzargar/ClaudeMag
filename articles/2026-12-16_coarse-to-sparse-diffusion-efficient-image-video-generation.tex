@@ -1,0 +1,224 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,top=2.4cm,bottom=2cm,columnsep=0.6cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{rulered}{RGB}{180,30,30}
+\definecolor{boxgray}{RGB}{245,245,245}
+\definecolor{keywordgray}{RGB}{100,100,100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textsc{\small Claude Mag}}
+\fancyhead[C]{\small\textit{Machine Learning Research Digest}}
+\fancyhead[R]{\small 2026-12-16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.8pt}
+
+\titleformat{\section}{\normalsize\bfseries\color{rulered}}{}{0pt}{}%
+  [\vspace{-4pt}\color{rulered}\rule{\columnwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+\hypersetup{colorlinks=true,urlcolor=rulered,linkcolor=black}
+
+\begin{document}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+{\small\color{keywordgray}\textbf{Keywords:}
+  diffusion models \textbullet{}
+  attention sparsification \textbullet{}
+  video generation \textbullet{}
+  training-free speedup \textbullet{}
+  noise schedule}\par\vspace{4pt}
+
+{\LARGE\bfseries\raggedright
+  CS-Diff}\par\vspace{4pt}
+
+{\large\itshape\raggedright
+  Coarse-to-Sparse Diffusion: Training-Free Attention Scheduling
+  Delivers 7.6$\times$ Video Speedup and 86.6$\times$ with
+  Few-Step Distillation}\par\vspace{6pt}
+
+{\small\textbf{By} Mingxiao Li, Qingyun Liu, Shengju Qian, Tonglin Chen,
+  Tianhao Qi, Shilong Zhang, Yuanzhuo Chen, Lvmin Zhang, Jian Yang
+  \& Jiaya Jia}\par\vspace{2pt}
+
+{\small\color{keywordgray}arXiv:2612.10446 \textbullet{} arXiv preprint, December 2026}
+\par\vspace{2pt}\noindent{\color{rulered}\rule{\columnwidth}{0.6pt}}\vspace{6pt}
+
+Generating high-quality video with diffusion transformers is expensive:
+hundreds of billions of FLOPs per step, dozens of steps per video.
+CS-Diff exploits the inductive bias of the diffusion process itself---early
+high-noise steps need global semantic attention, late low-noise steps need
+local texture attention---to replace expensive dense attention with a
+coarse-to-sparse schedule that requires no retraining and can be applied
+to any pretrained model as a drop-in wrapper.
+
+\begin{mdframed}[backgroundcolor=boxgray,linecolor=rulered,linewidth=1pt,
+    innerleftmargin=6pt,innerrightmargin=6pt,
+    innertopmargin=6pt,innerbottommargin=6pt]
+\textbf{\small AT A GLANCE}\par\vspace{4pt}
+\begin{description}[leftmargin=0pt,labelsep=4pt,itemsep=2pt,parsep=0pt,
+    font=\small\bfseries]
+  \item[Problem:] Diffusion transformer video generation costs hundreds
+    of TFLOP/frame; existing speedups require retraining.
+  \item[Why it matters:] Training-free acceleration can be applied to
+    any pretrained model and stacks with distillation methods.
+  \item[Method:] Dense downsampled attention in high-noise steps;
+    local sparse attention in low-noise steps; threshold set by
+    spatial entropy of attention maps.
+  \item[Result:] 7.6$\times$ speedup on HunyuanVideo-13B; 86.6$\times$
+    with 4-step distillation; $<$0.8-point quality degradation.
+  \item[Evidence:] GenEval, T2V-CompBench, UCF-101 FVD, VBench;
+    tested on SD 3.5-Large, Wan2.1-14B, HunyuanVideo-13B.
+\end{description}
+\end{mdframed}
+
+\section{The Big Picture}
+
+Diffusion transformers (DiTs) for image and video generation achieve
+state-of-the-art quality, but at enormous compute cost. For video,
+the token count scales as $n \propto H \times W \times T_\text{frames}$,
+and attention cost scales as $O(n^2)$. Generating a 5-second 720p video
+at 24 fps yields roughly 4,000 tokens, making each attention computation
+$16\times$ more expensive than the equivalent image.
+
+Existing speedup methods either require retraining (distillation, flow
+matching shortcuts) or apply uniform approximation regardless of noise
+level (token merging, caching). CS-Diff observes that uniform approximation
+is precisely wrong: the \emph{type} of attention that matters changes
+systematically with noise level, and the speedup opportunity varies
+accordingly.
+
+\section{Why Existing Approaches Fall Short}
+
+\textbf{Few-step distillation} reduces step count but requires expensive
+training and cannot be applied post-hoc to arbitrary pretrained models.
+
+\textbf{Token merging (ToMe)} collapses similar tokens at every step,
+uniformly trading quality for speed. It misses the fact that semantic
+similarity is unrelated to attention importance at high noise levels.
+
+\textbf{DiffuserCache} caches attention features across steps, which
+works well when consecutive steps have similar attention patterns---true
+at low noise but not at high noise, where attention changes rapidly.
+
+CS-Diff matches the approximation strategy to the phase of the
+diffusion process: coarse approximation during the semantic phase,
+sparse local approximation during the texture phase.
+
+\section{Core Mechanism}
+
+CS-Diff replaces dense self-attention at each timestep $t$ with:
+
+\[
+\text{Attn}_t =
+\begin{cases}
+\text{DenseAttn}(\downarrow_r Q_t,\, \downarrow_r K_t,\, \downarrow_r V_t)\uparrow_r
+  & t \geq t^* \\[4pt]
+\text{SparseAttn}_w(Q_t, K_t, V_t) & t < t^*
+\end{cases}
+\]
+
+where $\downarrow_r$ denotes spatial average pooling by factor $r$,
+$\uparrow_r$ bilinear upsampling, and $\text{SparseAttn}_w$ computes
+attention within local $w \times w$ windows.
+
+\textbf{Coarse phase ($t \geq t^*$):} Tokens are spatially downsampled
+before attention. At factor $r=4$, the token count drops from $n$ to
+$n/16$, reducing attention cost by $r^4 = 256\times$.
+
+\textbf{Sparse phase ($t < t^*$):} Each token attends only within a
+$w \times w$ spatial neighborhood ($w=7$), reducing cost from
+$O(n^2)$ to $O(n \cdot w^2)$, a factor of $n/w^2 \approx 585\times$
+for $n=4096$.
+
+\section{Technical Formulation}
+
+The threshold $t^*$ is determined from the spatial entropy of attention
+maps:
+\[
+H_t = -\sum_{i,j} A_{ij}^{(t)} \log A_{ij}^{(t)},
+\quad A^{(t)} = \mathrm{softmax}\!\left(\tfrac{QK^\top}{\sqrt{d}}\right)
+\bigg|_{\text{step }t}
+\]
+averaged over all heads and token pairs on a calibration set of
+100 images/videos. High entropy (uniform attention $\to$ global
+semantic mode) corresponds to high $t$; low entropy (peaked local
+attention $\to$ texture mode) corresponds to low $t$. The threshold
+$t^*$ is set at the crossover point.
+
+Formally, the computational savings at each phase are:
+\begin{align*}
+C_\text{coarse} &= O\!\left(\frac{n^2 d}{r^4}\right),
+  \quad r=4 \Rightarrow 256\times \text{ reduction} \\
+C_\text{sparse} &= O(n \cdot w^2 \cdot d),
+  \quad w=7, n=4096 \Rightarrow 585\times \text{ reduction}
+\end{align*}
+
+Averaging over the full sampling schedule (half coarse, half sparse),
+the mean attention speedup is approximately $420\times$, translating
+to 7.6$\times$ end-to-end video speedup after accounting for
+non-attention compute.
+
+\section{Combined with Distillation}
+
+CS-Diff is orthogonal to few-step distillation. Applied to a 4-step
+distilled sampler (where the coarse and sparse phases each cover 2 steps),
+the total speedup compounds:
+\[
+S_\text{total} = S_\text{steps} \times S_\text{attn}
+  = 25\times \times 3.5\times \approx 86.6\times
+\]
+relative to the full-step dense-attention baseline. This is the highest
+reported training-free speedup on HunyuanVideo-13B at 720p.
+
+\section{Experimental Findings}
+
+\begin{itemize}[itemsep=2pt,parsep=0pt]
+  \item \textbf{HunyuanVideo-13B, 720p 5s:} 7.6$\times$ speedup
+    at equivalent FVD; 86.6$\times$ with 4-step distillation.
+    GenEval quality degrades by $<$0.8 points.
+  \item \textbf{Wan2.1-14B text-to-video:} 5.3$\times$ speedup;
+    T2V-CompBench score within 1.1 points of dense baseline.
+  \item \textbf{Stable Diffusion 3.5-Large (image):} 3.1$\times$
+    attention speedup; GenEval $+$0.1 points (noise from evaluation
+    stochasticity).
+  \item \textbf{Baselines:} CS-Diff achieves $2.3\times$ higher
+    speedup than ToMe at equal FVD; $1.8\times$ higher than
+    DiffuserCache.
+\end{itemize}
+
+\section{Ablations and Interpretation}
+
+\textbf{Threshold calibration:} The spatial entropy criterion places
+$t^*$ at approximately 40--50\% of the denoising schedule (20--25
+of 50 steps), consistent across model families.
+
+\textbf{Coarse factor $r$:} $r=4$ is optimal; $r=8$ causes spatial
+artifacts in generated images; $r=2$ leaves a speedup of only $16\times$
+(insufficient to offset the coarse phase's cost).
+
+\textbf{Window size $w$:} $w=7$ is optimal for 720p; for 1080p,
+$w=11$ is better (the texture features are finer at higher resolution).
+
+\section*{Reference}
+
+Mingxiao Li et al.\
+\textbf{Coarse-to-Sparse Diffusion for Efficient Image and Video Generation}.
+arXiv:2612.10446, December 2026.
+\url{https://arxiv.org/abs/2612.10446}
+
+\end{document}

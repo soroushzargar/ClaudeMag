@@ -1,0 +1,31 @@
+ML Papers — Edition 2026-12-16
+==============================
+Five papers from recent arXiv spanning fully open mathematical reasoning,
+surgical weight editing to cure overthinking, open-source full-duplex voice
+interaction, coarse-to-sparse diffusion for efficient generation, and
+explicit manifold alignment for online robotic reinforcement learning.
+
+1. FM-Pochi-32B: Beyond Open Weights With A Fully Open IMO-Medalist LLM to Study Emergent Math Reasoning
+   Authors: Yi-Chia Chen, Tanmay Rajpurohit, Albert Gu, Renxi Wang, Himanshu Maheshwari, Rishabh Bhatt, Yujin Tang, Pedro Colon-Hernandez, Jae Sung Park, Alexander Ku, Zack Ankner, Hamish Ivison
+   Venue: arXiv preprint (submitted Dec 10, 2026)
+   URL: https://arxiv.org/abs/2612.17241
+
+2. StratEdit: Curing Overthinking via 0.3% Weight Edits Without RL
+   Authors: Zhen Huang, Yifan Wang, Xinjie Zhang, Li Shen, Wei Liu
+   Venue: arXiv preprint (December 2026)
+   URL: https://arxiv.org/abs/2612.04220
+
+3. AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent
+   Authors: Amphion Technology & CUHKSZ Research Team (Zhiqing Hong, Peisong Huang, Ruibo Fu, Yifan Yang, et al.)
+   Venue: arXiv preprint (submitted Dec 8, 2026)
+   URL: https://arxiv.org/abs/2612.13684
+
+4. Coarse-to-Sparse Diffusion for Efficient Image and Video Generation
+   Authors: Mingxiao Li, Qingyun Liu, Shengju Qian, Tonglin Chen, Tianhao Qi, Shilong Zhang, Yuanzhuo Chen, Lvmin Zhang, Jian Yang, Jiaya Jia
+   Venue: arXiv preprint (December 2026)
+   URL: https://arxiv.org/abs/2612.10446
+
+5. Efficient Online Robotic Reinforcement Learning with Explicit Manifold Alignment
+   Authors: Kai-Tai Chang, Yuan-Yu Tseng, Hsin-Hao Hsieh, Ing-Chao Lin, Ding-Han Zhang
+   Venue: IEEE Robotics and Automation Letters 2026
+   URL: https://arxiv.org/abs/2612.05844
